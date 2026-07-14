@@ -1,0 +1,238 @@
+/* ── App root ── */
+#app { min-height: 100vh; }
+
+/* ── Authenticated shell ── */
+.app-shell { display: flex; min-height: 100vh; }
+
+/* ── Sidebar ── */
+#sidebar {
+  width: var(--sidebar-width);
+  min-height: 100vh;
+  background: var(--navy);
+  color: var(--white);
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0; left: 0;
+  z-index: 100;
+  overflow-y: auto;
+  transition: transform var(--transition);
+}
+
+#sidebar-brand {
+  padding: 20px 18px 16px;
+  border-bottom: 1px solid rgba(255,255,255,.12);
+}
+#sidebar-brand .tera-logo-box {
+  margin-bottom: 12px;
+}
+#sidebar-brand .tera-logo-box img {
+  max-width: 120px;
+  max-height: 40px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 6px;
+  padding: 4px 8px;
+  display: block;
+}
+#sidebar-brand .tera-logo-fallback {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--teal-light);
+  letter-spacing: 2px;
+}
+#sidebar-brand .brand-title {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--white);
+  letter-spacing: -.3px;
+}
+#sidebar-brand .brand-subtitle {
+  font-size: var(--font-size-xs);
+  color: var(--teal-light);
+  margin-top: 2px;
+}
+
+#sidebar-nav { flex: 1; padding: 10px 0; }
+
+.nav-group-label {
+  font-size: var(--font-size-xs);
+  color: rgba(255,255,255,.4);
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  padding: 14px 18px 6px;
+  font-weight: 600;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 18px;
+  color: rgba(255,255,255,.75);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  text-decoration: none;
+  transition: all var(--transition);
+  user-select: none;
+}
+.nav-link:hover { background: rgba(255,255,255,.07); color: var(--white); }
+.nav-link.active { background: rgba(0,180,200,.15); color: var(--teal-light); border-left-color: var(--teal); font-weight: 600; }
+.nav-icon { display: flex; align-items: center; width: 16px; height: 16px; flex-shrink: 0; }
+.nav-icon svg { width: 16px; height: 16px; }
+.nav-label { flex: 1; }
+
+#sidebar-footer {
+  padding: 12px 16px;
+  border-top: 1px solid rgba(255,255,255,.10);
+}
+.sidebar-footer-user {
+  font-size: var(--font-size-xs);
+  color: rgba(255,255,255,.5);
+  margin-bottom: 8px;
+}
+.sidebar-footer-user strong { color: rgba(255,255,255,.85); display: block; }
+
+/* ── Topbar ── */
+#topbar {
+  position: fixed;
+  top: 0;
+  left: var(--sidebar-width);
+  right: 0;
+  height: var(--header-height);
+  background: var(--white);
+  border-bottom: 1px solid var(--gray-200);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  z-index: 50;
+  box-shadow: var(--shadow-sm);
+}
+.topbar-left { display: flex; align-items: center; gap: 12px; }
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+.topbar-title { font-size: var(--font-size-lg); font-weight: 700; color: var(--navy); }
+.topbar-user-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--gray-600);
+  padding: 5px 10px;
+  background: var(--gray-100);
+  border-radius: 20px;
+}
+.topbar-user-chip svg { width: 15px; height: 15px; flex-shrink: 0; }
+.role-badge {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: rgba(13,34,96,.10);
+  color: var(--navy);
+}
+
+/* ── Main content ── */
+#main {
+  margin-left: var(--sidebar-width);
+  padding-top: var(--header-height);
+  min-height: 100vh;
+  padding-left: 28px;
+  padding-right: 28px;
+  padding-bottom: 40px;
+}
+
+/* ── Grid utilities ── */
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.grid-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+
+/* ── Status indicator ── */
+.status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.status-dot.green { background: var(--green); }
+.status-dot.red { background: var(--red); }
+.status-dot.gray { background: var(--gray-400); }
+
+/* ── Page header ── */
+.page-header { padding: 28px 0 20px; }
+.page-header h1 { margin: 0; }
+.page-header p { color: var(--gray-500); font-size: var(--font-size-sm); margin: 4px 0 0; }
+
+/* ── Loading overlay ── */
+.loading-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  gap: 16px;
+  color: var(--gray-400);
+}
+.loading-spinner {
+  width: 36px; height: 36px;
+  border: 3px solid var(--gray-200);
+  border-top-color: var(--teal);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── App-level loading (full screen) ── */
+.app-loading {
+  position: fixed;
+  inset: 0;
+  background: var(--white);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  z-index: 9999;
+}
+.app-loading .tera-logo {
+  max-width: 140px;
+  height: auto;
+  margin-bottom: 8px;
+}
+.app-loading p { color: var(--gray-500); font-size: var(--font-size-sm); }
+
+/* ── Error / Recovery screen ── */
+.error-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 16px;
+  padding: 40px 24px;
+  text-align: center;
+}
+.error-screen h2 { color: var(--navy); }
+.error-screen p { color: var(--gray-500); font-size: var(--font-size-sm); max-width: 400px; }
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  #sidebar { transform: translateX(-100%); }
+  #topbar { left: 0; }
+  #main { margin-left: 0; padding-left: 16px; padding-right: 16px; }
+  .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+}
+
+/* ── Footer ── */
+.app-footer {
+  text-align: center;
+  padding: 20px 0 8px;
+  font-size: var(--font-size-xs);
+  color: var(--gray-400);
+  border-top: 1px solid var(--gray-200);
+  margin-top: 40px;
+}

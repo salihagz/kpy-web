@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KPY Intelligence</title>
+
+  <link rel="icon" type="image/jpeg" href="/assets/images/t-era-logo.jpg">
+
+  <link rel="stylesheet" href="/assets/css/variables.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/auth.css">
+</head>
+<body>
+
+  <div id="app" aria-live="polite">
+    <div class="app-loading" id="initial-loading">
+      <img src="/assets/images/t-era-logo.jpg" alt="T-ERA Logo" class="tera-logo">
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <p>Yükleniyor…</p>
+    </div>
+  </div>
+
+  <noscript>
+    <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;text-align:center;padding:40px;">
+      <div>
+        <h2 style="color:#0d2260;margin-bottom:12px;">JavaScript Gerekli</h2>
+        <p style="color:#64748b;">KPY Intelligence Web uygulaması çalışmak için JavaScript gerektirmektedir.<br>Tarayıcınızda JavaScript'i etkinleştirin ve sayfayı yenileyin.</p>
+      </div>
+    </div>
+  </noscript>
+
+  <script defer src="/assets/js/core/state.js"></script>
+  <script defer src="/assets/js/core/dom.js"></script>
+  <script defer src="/assets/js/core/api-client.js"></script>
+  <script defer src="/assets/js/repositories/auth.repository.js"></script>
+  <script defer src="/assets/js/repositories/users.repository.js"></script>
+  <script defer src="/assets/js/repositories/companies.repository.js"></script>
+  <script defer src="/assets/js/repositories/visits.repository.js"></script>
+  <script defer src="/assets/js/repositories/assessments.repository.js"></script>
+  <script defer src="/assets/js/repositories/assessment-templates.repository.js"></script>
+  <script defer src="/assets/js/views/bootstrap.view.js"></script>
+  <script defer src="/assets/js/views/login.view.js"></script>
+  <script defer src="/assets/js/views/change-password.view.js"></script>
+  <script defer src="/assets/js/views/shell.view.js"></script>
+  <script defer src="/assets/js/views/dashboard.view.js"></script>
+  <script defer src="/assets/js/views/companies.view.js"></script>
+  <script defer src="/assets/js/views/company-form.view.js"></script>
+  <script defer src="/assets/js/views/company-detail.view.js"></script>
+  <script defer src="/assets/js/views/visits.view.js"></script>
+  <script defer src="/assets/js/views/visit-form.view.js"></script>
+  <script defer src="/assets/js/views/visit-detail.view.js"></script>
+  <script defer src="/assets/js/views/assessments.view.js"></script>
+  <script defer src="/assets/js/views/assessment-form.view.js"></script>
+  <script defer src="/assets/js/views/assessment-detail.view.js"></script>
+  <script defer src="/assets/js/views/users.view.js"></script>
+  <script defer src="/assets/js/core/router.js"></script>
+  <script defer src="/assets/js/main.js"></script>
+
+</body>
+</html>
