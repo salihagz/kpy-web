@@ -56,6 +56,7 @@
     "test:expert-analysis-db": "node --test apps/api/tests/ai-expert-analysis-db.test.js",
     "test:demo-pilot": "node --test apps/api/tests/demo-pilot.test.js",
     "test:boolean-scoring": "node --test apps/api/tests/boolean-scoring.test.js",
+    "test:ai-report-sector-research": "node --test apps/api/tests/ai-report-sector-research.test.js",
     "test:expert-analysis-view": "node --test apps/web/tests/assessment-expert-analysis.view.test.js",
     "test:dual-score-view": "node --test apps/web/tests/assessment-dual-score.view.test.js",
     "demo:prepare-ai-report": "node scripts/prepare-ai-report-demo.js",

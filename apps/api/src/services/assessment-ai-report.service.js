@@ -27,6 +27,7 @@ const crypto = require('node:crypto');
 
 const { buildReportInput } = require('./assessment-report-input.service');
 const { createAiProvider } = require('./ai-provider.service');
+const { researchSector } = require('./sector-research.service');
 const { sanitizeReportOutput } = require('./ai-report-validation.service');
 const {
   validateExpertReportOutput,
@@ -358,6 +359,41 @@ async function _markFailed(pool, args) {
   }
 }
 
+// Opsiyonel sektör araştırması (web_search) — inputSnapshot'ı grounded dış veriyle
+// zenginleştirir. YALNIZ yapılandırılmışsa (AI_SECTOR_RESEARCH=true veya options) ve sektör
+// biliniyorsa çalışır. Ağ/hata durumu raporu ENGELLEMEZ (zenginleştirmedir); log-güvenli.
+// Kaynak (grounded) yoksa summary "yetkili değil" kabul edilmelidir → prompt uydurma üretmez.
+async function _maybeAttachSectorResearch(inputSnapshot, providerName, options) {
+  const enabled = options.sectorResearch === true
+    || (options.sectorResearch !== false
+        && String(process.env.AI_SECTOR_RESEARCH || '').toLowerCase() === 'true');
+  if (!enabled) return;
+  const sector = inputSnapshot && inputSnapshot.company && inputSnapshot.company.sector;
+  if (typeof sector !== 'string' || sector.trim().length < 2) return;
+
+  const research = options.researchSector || researchSector;
+  const sectorProvider = options.sectorResearchProvider
+    || (providerName === 'anthropic' ? 'anthropic' : 'mock');
+  try {
+    const res = await research(sector, {
+      provider: sectorProvider,
+      apiKey: process.env.AI_API_KEY,
+      modelName: process.env.AI_MODEL,
+    });
+    if (res && res.ok) {
+      inputSnapshot.sectorResearch = {
+        sector: res.sector,
+        summary: typeof res.summary === 'string' ? res.summary : '',
+        sources: Array.isArray(res.sources) ? res.sources.slice(0, 12) : [],
+        grounded: res.grounded === true,
+        provider: res.provider,
+      };
+    }
+  } catch (_e) {
+    // Sektör araştırması opsiyoneldir: hata raporu engellemez ve loglanmaz (secret sızmasın).
+  }
+}
+
 // ── public: generateReport ───────────────────────────────────────────────────────
 
 /**
@@ -405,6 +441,9 @@ async function generateReport(assessmentId, actor, options = {}) {
   const comparisonSnapshot = (inputSnapshot.comparison && typeof inputSnapshot.comparison === 'object')
     ? inputSnapshot.comparison
     : null;
+
+  // Opsiyonel: web arama ile sektör kıyaslaması (grounded). Ağ hatası raporu engellemez.
+  await _maybeAttachSectorResearch(inputSnapshot, providerObj.name, options);
 
   // Versiyonu ayır + generating kaydı oluştur (kilitli kısa transaction).
   const reserved = await _reserveVersionAndInsert(pool, {

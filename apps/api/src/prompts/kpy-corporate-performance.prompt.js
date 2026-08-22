@@ -173,6 +173,17 @@ function buildAnthropicReportInput(inputSnapshot) {
     dataQualityWarnings: _arr(snap.dataQualityWarnings),
   };
 
+  // Grounded sektör araştırması (web arama) varsa referans olarak eklenir. Kaynak (grounded)
+  // yoksa EKLENMEZ → model uydurma sektör ortalaması/percentile üretmez.
+  const sr = _obj(snap.sectorResearch);
+  if (sr && sr.grounded === true && Array.isArray(sr.sources) && sr.sources.length > 0) {
+    minimized.sectorResearch = {
+      sector: sr.sector,
+      summary: sr.summary,
+      sources: sr.sources.map((s) => ({ url: _obj(s).url, title: _obj(s).title })),
+    };
+  }
+
   // Recursive guard/minify: UUID/aktör/secret elenir, JSON-safe hale gelir.
   return _minify(minimized);
 }
@@ -188,6 +199,7 @@ const SYSTEM_PROMPT = [
   '- Yalnız verilen veriye dayanırsın. Veri dışında iddia, tahmin veya varsayım üretmezsin.',
   '- Skorları değiştirmezsin. Skorları yeniden hesaplamazsın (yeniden hesaplama yapılmaz).',
   '- Olmayan sektör ortalaması ÜRETMEZSİN. Percentile UYDURMAZSIN.',
+  '- Girdide `sectorResearch` (kaynaklı/grounded dış veri) VARSA, sektör kıyaslamasında YALNIZ bu kaynaklardaki bilgileri kullanır ve ilgili kaynak URL\'lerine atıf yaparsın; bu alan yoksa sektör kıyaslaması/ortalaması yapmazsın.',
   '- Kıyaslama örneklemi sınırlıysa (az sayıda benzer değerlendirme) bunu SAKLAMAZSIN; açıkça belirtirsin.',
   '- Eksik verileri açıkça belirtirsin; eksik veriyi doldurmaya çalışmazsın.',
   '- Güçlü ve gelişim alanlarını gerçek boyut kodu (dimensionCode) ve gerçek skorla bağlarsın.',
