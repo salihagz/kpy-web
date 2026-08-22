@@ -21,6 +21,28 @@ const HAS_DB = Boolean(process.env.DATABASE_URL);
 const SKIP_NO_DB = !HAS_DB && 'DATABASE_URL not set';
 const MIGRATIONS_DIR = path.join(__dirname, '../../../database/migrations');
 
+// Ortamda (.env) canlı AI kimlik bilgisi bulunsa bile, gerçek factory'yi kullanan API
+// testleri AĞ ÇAĞRISI YAPMAMALIDIR. AI env değişkenlerini geçici temizler → anthropic
+// yapılandırması eksik kalır ve rota güvenli 400 döner. --test-concurrency=1 ile güvenli.
+async function withoutAiCredentials(fn) {
+  const saved = {
+    AI_PROVIDER: process.env.AI_PROVIDER,
+    AI_API_KEY: process.env.AI_API_KEY,
+    AI_MODEL: process.env.AI_MODEL,
+  };
+  delete process.env.AI_PROVIDER;
+  delete process.env.AI_API_KEY;
+  delete process.env.AI_MODEL;
+  try {
+    return await fn();
+  } finally {
+    for (const k of Object.keys(saved)) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
+}
+
 // ── izole test şeması ──────────────────────────────────────────────────────────
 class SchemaPool {
   constructor(basePool, schemaName) { this._pool = basePool; this._schema = schemaName; }
@@ -387,7 +409,9 @@ test('94. Provider kullanılamıyor → güvenli 400 (stack/secret yok)', { skip
     const admin = await seedUser(pool, 'admin');
     const { assessmentId } = await setupScored(pool, admin);
     const agent = await loginAs(app, admin);
-    const res = await agent.post(`${BASE}/${assessmentId}/ai-reports`).send({ provider: 'anthropic' });
+    // Yapılandırması eksik anthropic sağlayıcısı → AĞ ÇAĞRISI YAPILMADAN güvenli 400.
+    const res = await withoutAiCredentials(() =>
+      agent.post(`${BASE}/${assessmentId}/ai-reports`).send({ provider: 'anthropic' }));
     assert.equal(res.status, 400);
     assertNoSecrets(res);
   });

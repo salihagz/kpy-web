@@ -68,7 +68,8 @@
       "Bash(echo \"INSTALL_FAILED_EXIT_$?\")",
       "Bash(AI_PROVIDER=mock node scripts/anthropic-ai-report-smoke.js)",
       "Bash(echo \"exit=$?\")",
-      "Bash(echo \"OFFLINE_EXIT=$?\")"
+      "Bash(echo \"OFFLINE_EXIT=$?\")",
+      "Bash(grep -viE \"example|placeholder|your_|xxx|changeme|<|host:port|user:pass|=$|= *#\")"
     ]
   }
 }

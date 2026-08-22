@@ -78,6 +78,37 @@
     initSidebarNav();
     initLogout();
     initLogoFallback();
+    initTheme();
+  }
+
+  var MOON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>';
+  var SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+
+  function currentTheme() {
+    var root = document.documentElement;
+    if (root && root.getAttribute && root.getAttribute('data-theme')) return root.getAttribute('data-theme');
+    try { if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark'; } catch (e) {}
+    return 'light';
+  }
+
+  function applyTheme(theme) {
+    var root = document.documentElement;
+    if (root && root.setAttribute) root.setAttribute('data-theme', theme);
+    var btn = document.getElementById('theme-toggle');
+    if (btn) btn.innerHTML = (theme === 'dark') ? SUN_ICON : MOON_ICON;
+  }
+
+  function initTheme() {
+    var saved = null;
+    try { if (typeof localStorage !== 'undefined') saved = localStorage.getItem('kpy-theme'); } catch (e) {}
+    applyTheme(saved || currentTheme());
+    var btn = document.getElementById('theme-toggle');
+    if (!btn || !btn.addEventListener) return;
+    btn.addEventListener('click', function () {
+      var next = (currentTheme() === 'dark') ? 'light' : 'dark';
+      applyTheme(next);
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('kpy-theme', next); } catch (e) {}
+    });
   }
 
   function buildSidebar(displayName, roleLabel) {
@@ -158,6 +189,13 @@
 
     var right = document.createElement('div');
     right.className = 'topbar-right';
+
+    var themeBtn = document.createElement('button');
+    themeBtn.type = 'button';
+    themeBtn.id = 'theme-toggle';
+    themeBtn.setAttribute('aria-label', 'Açık/koyu tema değiştir');
+    themeBtn.title = 'Tema değiştir';
+    right.appendChild(themeBtn);
 
     var chip = document.createElement('span');
     chip.className = 'topbar-user-chip';

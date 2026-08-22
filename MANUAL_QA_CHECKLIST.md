@@ -103,3 +103,32 @@ Tarayıcı: <http://localhost:3000/>
 - [ ] Dashboard'dan detay route'ları çalıştı
 - [ ] Logout/login çalıştı
 - [ ] Console'da secret/token/password görünmedi
+
+---
+
+## AI Rapor Arayüzü QA (WEB-10C3)
+
+Her satırı YALNIZ gerçekten tarayıcıda kontrol ettiyseniz işaretleyin. Otomatik testle doğrulanan
+davranışlar ayrıca `assessment-ai-report-browser-qa.test.js` ile kapsanır.
+
+**Ortam:** Tarayıcı: ____  | Ekran genişliği: ____ px | Rol: viewer / field_expert / admin
+| Assessment durumu: ____ | Rapor durumu: (yok/generating/review/edited/approved/superseded/failed)
+
+- [ ] AI rapor bölümü assessment detayında görünüyor
+- [ ] Generate (yalnız yetkili) — uzun işlem mesajı ("birkaç dakika sürebilir") görünüyor
+- [ ] Generate sırasında buton disabled; ikinci istek engelleniyor
+- [ ] Rapor içeriği (10 bölüm) doğru ve Türkçe görünüyor
+- [ ] Edit (field_expert/admin) — score/dimension readonly, metin düzenlenebiliyor
+- [ ] Kaydet → "Uzman Tarafından Düzenlendi" rozeti; hata durumunda form korunuyor
+- [ ] Original toggle — orijinal Claude çıktısı salt-okunur; "Düzenlenmiş Rapora Dön"
+- [ ] Approve (admin) — onay diyaloğu (Escape kapatır, odak döner), onay sonrası immutable
+- [ ] Version history — yeni→eski, seçim yalnız içeriği günceller, aria-current
+- [ ] Superseded/approved bilgi kutuları ayırt ediliyor; onay metadata korunuyor
+- [ ] XSS: `<script>`/`onerror` içeren metin düz metin olarak görünüyor (çalışmıyor)
+- [ ] Console: JS error / unhandled rejection yok
+- [ ] Console: API key / prompt / tam output / snapshot / request id loglanmıyor
+- [ ] Network: yalnız `/api/v1/...`; Anthropic'e doğrudan istek yok
+- [ ] Network: generate body {provider,promptVersion}; edit body {output}; approve body güvenli
+- [ ] Responsive (1440/1024/768/390): yatay scroll yok, kart/dialog taşmıyor, textarea %100
+- [ ] Accessibility: tab sırası mantıklı; disabled gerçek disabled; durum yalnız renkle değil metinle
+- [ ] Sonuç: ____________________  | Not: ____________________

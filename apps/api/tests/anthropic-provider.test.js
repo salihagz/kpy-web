@@ -210,9 +210,41 @@ test('77b. JSON dizi (plain object değil) hata', async () => {
   await expectCode(p.generateStructuredReport(makeSnapshot(), {}), ANTHROPIC_PROVIDER_ERROR_CODES.RESPONSE_INVALID);
 });
 
-test('77c. Beklenmeyen stop_reason (max_tokens) hata', async () => {
+test('77c. max_tokens ile kesilen yanıt ayrı güvenli kod (RESPONSE_TRUNCATED)', async () => {
   const p = providerWith(async () => textResponse(makeReport(), 'max_tokens'));
+  await expectCode(p.generateStructuredReport(makeSnapshot(), {}), ANTHROPIC_PROVIDER_ERROR_CODES.RESPONSE_TRUNCATED);
+});
+
+test('77d. RESPONSE_TRUNCATED, RESPONSE_INVALID ve REFUSED birbirinden ayrı kodlardır', () => {
+  const C = ANTHROPIC_PROVIDER_ERROR_CODES;
+  assert.equal(C.RESPONSE_TRUNCATED, 'AI_PROVIDER_RESPONSE_TRUNCATED');
+  assert.notEqual(C.RESPONSE_TRUNCATED, C.RESPONSE_INVALID);
+  assert.notEqual(C.RESPONSE_TRUNCATED, C.REFUSED);
+});
+
+test('77e. Diğer beklenmeyen stop_reason (ör. tool_use) → RESPONSE_INVALID', async () => {
+  const p = providerWith(async () => textResponse(makeReport(), 'tool_use'));
   await expectCode(p.generateStructuredReport(makeSnapshot(), {}), ANTHROPIC_PROVIDER_ERROR_CODES.RESPONSE_INVALID);
+});
+
+test('77f. stop_sequence güvenli bitiş → başarı', async () => {
+  const report = makeReport();
+  const p = providerWith(async () => textResponse(report, 'stop_sequence'));
+  const out = await p.generateStructuredReport(makeSnapshot(), {});
+  assert.deepEqual(out, report);
+});
+
+test('77g. İlk geçerli text bloğu seçilir (text olmayan bloklar atlanır)', async () => {
+  const report = makeReport();
+  const p = providerWith(async () => ({
+    stop_reason: 'end_turn',
+    content: [
+      { type: 'tool_use', id: 'x', name: 'y', input: {} },
+      { type: 'text', text: JSON.stringify(report) },
+    ],
+  }));
+  const out = await p.generateStructuredReport(makeSnapshot(), {});
+  assert.deepEqual(out, report);
 });
 
 test('78. Refusal güvenli hata (REFUSED)', async () => {
@@ -220,15 +252,63 @@ test('78. Refusal güvenli hata (REFUSED)', async () => {
   await expectCode(p.generateStructuredReport(makeSnapshot(), {}), ANTHROPIC_PROVIDER_ERROR_CODES.REFUSED);
 });
 
-test('79. Timeout güvenli hata (TIMEOUT)', async () => {
-  // create asla çözülmez → provider kendi zaman aşımını uygular (sonsuz bekleme yok).
-  const p = providerWith(() => new Promise(() => {}), { timeoutMs: 40 });
+test('79. Timeout güvenli hata (TIMEOUT) — SDK kendi timeout mekanizmasını uygular', async () => {
+  // Provider ARTIK kendi timer'ını kurmaz; SDK'nın timeout'u APIConnectionTimeoutError fırlatır.
+  const p = providerWith(async () => { const e = new Error('request timed out'); e.name = 'APIConnectionTimeoutError'; throw e; }, { timeoutMs: 40 });
   await expectCode(p.generateStructuredReport(makeSnapshot(), {}), ANTHROPIC_PROVIDER_ERROR_CODES.TIMEOUT);
 });
 
 test('79b. SDK timeout hata adı → TIMEOUT eşlenir', async () => {
   const p = providerWith(async () => { const e = new Error('timed out'); e.name = 'APIConnectionTimeoutError'; throw e; });
   await expectCode(p.generateStructuredReport(makeSnapshot(), {}), ANTHROPIC_PROVIDER_ERROR_CODES.TIMEOUT);
+});
+
+test('79c. TEK timeout mekanizması: kaynak AbortController / Promise.race / rakip setTimeout içermez', () => {
+  assert.ok(!providerSrc.includes('AbortController'), 'AbortController kullanılmamalı (SDK timeout tek mekanizma)');
+  assert.ok(!providerSrc.includes('Promise.race'), 'Promise.race kullanılmamalı (çift mekanizma yok)');
+  assert.ok(!providerSrc.includes('.abort('), 'controller.abort çağrısı olmamalı (çift iptal yok)');
+  assert.ok(!/setTimeout\s*\(/.test(providerSrc), 'provider kendi setTimeout timer\'ını kurmamalı');
+  // SDK timeout'u client kurulumunda verilir.
+  assert.match(providerSrc, /timeout:\s*timeoutMs/);
+});
+
+test('79d. maxRetries: 0 — HEM client kurulumunda HEM istek seviyesinde', async () => {
+  // Client kurulumu: _defaultCreateClient içinde maxRetries: 0 verilir (kaynak taraması).
+  assert.match(providerSrc, /function _defaultCreateClient/);
+  const ctorMatch = providerSrc.match(/new Anthropic\(\{[^}]*\}\)/);
+  assert.ok(ctorMatch && /maxRetries:\s*NO_RETRIES/.test(ctorMatch[0]), 'client kurulumunda maxRetries: 0 olmalı');
+  // İstek seviyesi: create ikinci argümanında maxRetries: 0 gider.
+  let opts;
+  const p = providerWith(async (_request, options) => { opts = options; return textResponse(makeReport()); });
+  await p.generateStructuredReport(makeSnapshot(), {});
+  assert.ok(opts && opts.maxRetries === 0, 'istek seviyesinde maxRetries: 0 gönderilmeli');
+});
+
+test('79e. NO_RETRIES sabiti 0 ve create tam bir kez çağrılır (retry döngüsü yok)', async () => {
+  let count = 0;
+  const p = providerWith(async () => { count += 1; return textResponse(makeReport()); });
+  await p.generateStructuredReport(makeSnapshot(), {});
+  assert.equal(count, 1);
+  // Hata durumunda bile tekrar denenmez.
+  let errCount = 0;
+  const pe = providerWith(async () => { errCount += 1; const e = new Error('boom'); e.status = 500; throw e; });
+  await expectCode(pe.generateStructuredReport(makeSnapshot(), {}), ANTHROPIC_PROVIDER_ERROR_CODES.REQUEST_FAILED);
+  assert.equal(errCount, 1);
+});
+
+test('79f. Timeout sonrası GEÇ resolve çift-kapatma / ikinci hata üretmez', async () => {
+  // create önce timeout ile reddeder; provider bunu TIMEOUT olarak eşler. Aynı promise
+  // sonradan (geç) resolve olsa bile provider ekstra bir handle kapatmaz / ikinci kez fırlatmaz
+  // çünkü ne AbortController ne de rakip bir timer vardır — yalnız tek await edilen promise.
+  let lateResolve;
+  const p = providerWith(() => new Promise((resolve, reject) => {
+    lateResolve = () => resolve(textResponse(makeReport()));
+    setTimeout(() => { const e = new Error('timed out'); e.name = 'APIConnectionTimeoutError'; reject(e); }, 10);
+  }));
+  await expectCode(p.generateStructuredReport(makeSnapshot(), {}), ANTHROPIC_PROVIDER_ERROR_CODES.TIMEOUT);
+  // Geç resolve tetiklense de: hiçbir throw, hiçbir unhandled rejection oluşmamalı.
+  assert.doesNotThrow(() => lateResolve());
+  await new Promise((r) => setTimeout(r, 20));
 });
 
 test('80. 401 auth eşleme', async () => {
@@ -278,6 +358,25 @@ test('84-87. Ham mesaj / stack / API key / request id SIZMAZ', async () => {
     assert.ok(!/\bat \w/.test(err.message), 'stack sızdı');                        // 85
     assert.ok(!err.message.includes(API_KEY), 'API key sızdı');                    // 86
     assert.ok(!err.message.includes('req_LEAK123'), 'request id sızdı');           // 87
+    return true;
+  });
+});
+
+test('87a. Provider ham output / metin / request id LOGLAMAZ (kaynak taraması)', () => {
+  // Provider hiçbir yere log yazmaz: console.* yok, stdout/stderr write yok.
+  assert.ok(!/console\.(log|error|warn|info|debug)\s*\(/.test(providerSrc), 'console.* çağrısı olmamalı');
+  assert.ok(!providerSrc.includes('process.stdout.write'), 'stdout write olmamalı');
+  assert.ok(!providerSrc.includes('process.stderr.write'), 'stderr write olmamalı');
+  // request id / header alanları hiç OKUNMAZ (dolayısıyla loglanamaz).
+  assert.ok(!/request[_-]?id/i.test(providerSrc), 'request id alanı okunmamalı');
+  assert.ok(!/\.headers\b/.test(providerSrc), 'header alanı okunmamalı');
+});
+
+test('87b. API key hiçbir hata mesajına / log satırına girmez (davranış)', async () => {
+  // create içinde API key sızdırmaya çalışan bir hata: mesaj güvenli koda indirgenir.
+  const p = providerWith(async () => { throw new Error(`leak apiKey=${API_KEY}`); });
+  await assert.rejects(p.generateStructuredReport(makeSnapshot(), {}), (e) => {
+    assert.ok(!String(e.message).includes(API_KEY), 'API key hata mesajına sızmamalı');
     return true;
   });
 });

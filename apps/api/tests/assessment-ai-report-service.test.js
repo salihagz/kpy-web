@@ -17,6 +17,29 @@ const HAS_DB = Boolean(process.env.DATABASE_URL);
 const SKIP_NO_DB = !HAS_DB && 'DATABASE_URL not set';
 const MIGRATIONS_DIR = path.join(__dirname, '../../../database/migrations');
 
+// Ortamda (.env) canlı AI kimlik bilgisi bulunsa bile, gerçek factory'yi kullanan
+// birim/entegrasyon testleri AĞ ÇAĞRISI YAPMAMALIDIR. Bu yardımcı AI env değişkenlerini
+// geçici temizler → createAiProvider('anthropic') deterministik biçimde
+// CONFIGURATION_REQUIRED fırlatır (hiç istemci/istek oluşmaz). --test-concurrency=1 ile güvenli.
+async function withoutAiCredentials(fn) {
+  const saved = {
+    AI_PROVIDER: process.env.AI_PROVIDER,
+    AI_API_KEY: process.env.AI_API_KEY,
+    AI_MODEL: process.env.AI_MODEL,
+  };
+  delete process.env.AI_PROVIDER;
+  delete process.env.AI_API_KEY;
+  delete process.env.AI_MODEL;
+  try {
+    return await fn();
+  } finally {
+    for (const k of Object.keys(saved)) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
+}
+
 // ── izole test şeması ──────────────────────────────────────────────────────────
 class SchemaPool {
   constructor(basePool, schemaName) { this._pool = basePool; this._schema = schemaName; }
@@ -281,7 +304,9 @@ test('11. Unsupported provider → reddi (kayıt oluşmaz)', { skip: SKIP_NO_DB 
   await withTestSchema(async ({ pool }) => {
     const actor = await seedUser(pool);
     const { assessmentId } = await setupScored(pool, actor);
-    const res = await svc.generateReport(assessmentId, actor, { pool, provider: 'anthropic' });
+    // Yapılandırması eksik anthropic sağlayıcısı → AĞ ÇAĞRISI YAPILMADAN güvenli reddedilir.
+    const res = await withoutAiCredentials(() =>
+      svc.generateReport(assessmentId, actor, { pool, provider: 'anthropic' }));
     assert.equal(res.ok, false);
     const cnt = await pool.query('SELECT COUNT(*)::int AS c FROM ai_assessment_reports WHERE assessment_id = $1', [assessmentId]);
     assert.equal(cnt.rows[0].c, 0, 'unsupported provider hiç kayıt oluşturmamalı');

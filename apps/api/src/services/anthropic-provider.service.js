@@ -13,11 +13,22 @@
  *   1) Prompt paketi + minimize veri (kpy-corporate-performance.prompt) — input MUTATE edilmez.
  *   2) Claude uyumlu SADE şema (ai-report-anthropic-schema).
  *   3) Messages API (output_config.format = json_schema). Streaming/tool/web-search/file YOK.
- *   4) Yanıt ayrıştırma: stop_reason güvenli mi → content → tek text block → JSON.parse → plain object.
+ *   4) Yanıt ayrıştırma: stop_reason güvenli mi → content → ilk text block → JSON.parse → plain object.
  *   5) TAM sanitize/validate/grounding provider İÇİNDE DEĞİL; assessment-ai-report.service akışında yapılır.
  *
  * Provider yalnız SADE rapor object döndürür; DB'ye yazmaz. Hata durumlarında GÜVENLİ domain
  * kodları fırlatır (ham Anthropic mesajı / request id / header / stack trace SIZMAZ).
+ *
+ * ZAMAN AŞIMI & RETRY (WEB-10B2B):
+ *   * TEK zaman aşımı mekanizması vardır: Anthropic SDK'nın kendi `timeout` seçeneği (client
+ *     kurulumunda verilir). Provider AYRICA kendi iptal denetleyicisini, yarış (race) promise'ini
+ *     veya rakip zamanlayıcısını KURMAZ; böylece çift iptal / çift handle kapatma
+ *     (libuv UV_HANDLE_CLOSING) ihtimali ortadan kalkar.
+ *   * `maxRetries: 0` HEM client kurulumunda HEM istek seviyesinde verilir → otomatik retry YOK.
+ *   * client.messages.create TAM BİR KEZ çağrılır (döngü/tekrar yok).
+ *
+ * GÜVENLİ TEŞHİS (diagnostic) verisi: yalnız stop_reason ve content block `type` adları güvenli
+ * kabul edilir. Provider hiçbir text içeriğini / request id'yi / ham sağlayıcı mesajını LOGLAMAZ.
  *
  * Domain hata kodları:
  *   AI_PROVIDER_CONFIGURATION_REQUIRED
@@ -25,7 +36,8 @@
  *   AI_PROVIDER_AUTHENTICATION_FAILED
  *   AI_PROVIDER_RATE_LIMITED
  *   AI_PROVIDER_RESPONSE_INVALID
- *   AI_PROVIDER_REFUSED
+ *   AI_PROVIDER_RESPONSE_TRUNCATED   (stop_reason === 'max_tokens')
+ *   AI_PROVIDER_REFUSED              (stop_reason === 'refusal')
  *   AI_PROVIDER_REQUEST_FAILED
  */
 
@@ -38,7 +50,10 @@ const {
 
 const PROVIDER_NAME = 'anthropic';
 const DEFAULT_TIMEOUT_MS = 30000;
+// max_tokens kesilme (truncation) ihtimalini azaltmak için makul ama sınırlı varsayılan.
 const DEFAULT_MAX_OUTPUT_TOKENS = 5000;
+// Otomatik retry İSTEMİYORUZ: hem client kurulumunda hem istek seviyesinde bu değer verilir.
+const NO_RETRIES = 0;
 
 // Yanıtın güvenli/beklenen kabul edildiği bitiş sebepleri.
 const SAFE_STOP_REASONS = Object.freeze(['end_turn', 'stop_sequence']);
@@ -49,6 +64,7 @@ const CODES = Object.freeze({
   AUTHENTICATION_FAILED: 'AI_PROVIDER_AUTHENTICATION_FAILED',
   RATE_LIMITED: 'AI_PROVIDER_RATE_LIMITED',
   RESPONSE_INVALID: 'AI_PROVIDER_RESPONSE_INVALID',
+  RESPONSE_TRUNCATED: 'AI_PROVIDER_RESPONSE_TRUNCATED',
   REFUSED: 'AI_PROVIDER_REFUSED',
   REQUEST_FAILED: 'AI_PROVIDER_REQUEST_FAILED',
 });
@@ -59,6 +75,7 @@ const SAFE_MESSAGES = Object.freeze({
   [CODES.AUTHENTICATION_FAILED]: 'AI sağlayıcısı kimlik doğrulaması başarısız.',
   [CODES.RATE_LIMITED]: 'AI sağlayıcısı istek sınırına ulaşıldı.',
   [CODES.RESPONSE_INVALID]: 'AI sağlayıcısı geçersiz/beklenmeyen bir yanıt döndürdü.',
+  [CODES.RESPONSE_TRUNCATED]: 'AI sağlayıcısı yanıtı çıktı sınırında kesildi (max_tokens).',
   [CODES.REFUSED]: 'AI sağlayıcısı isteği reddetti.',
   [CODES.REQUEST_FAILED]: 'AI sağlayıcısına yapılan istek başarısız oldu.',
 });
@@ -84,7 +101,9 @@ function _defaultCreateClient({ apiKey, timeoutMs }) {
   // eslint-disable-next-line global-require
   const SDK = require('@anthropic-ai/sdk');
   const Anthropic = SDK.Anthropic || SDK.default || SDK;
-  return new Anthropic({ apiKey, timeout: timeoutMs });
+  // timeout: SDK'nın KENDİ zaman aşımı mekanizması (tek mekanizma; ekstra iptal denetleyici YOK).
+  // maxRetries: 0 → SDK'nın varsayılan otomatik retry'ı (429/5xx) devre dışı.
+  return new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: NO_RETRIES });
 }
 
 // ── Hata eşleme (ham sağlayıcı bilgisini SIZDIRMADAN) ─────────────────────────────
@@ -93,18 +112,18 @@ function _looksLikeTimeout(err) {
   if (!err) return false;
   const name = typeof err.name === 'string' ? err.name : '';
   const code = typeof err.code === 'string' ? err.code : '';
+  // SDK kendi zaman aşımında APIConnectionTimeoutError fırlatır. Diğerleri savunma amaçlı.
   return (
     name === 'APIConnectionTimeoutError' ||
     name === 'APIUserAbortError' ||
     name === 'AbortError' ||
     name === 'TimeoutError' ||
-    code === 'ETIMEDOUT' ||
-    err.__timeout === true
+    code === 'ETIMEDOUT'
   );
 }
 
 function _mapProviderError(err) {
-  // Zaten bizim domain hatamızsa (ör. yanıt ayrıştırma, timeout race) aynen taşı.
+  // Zaten bizim domain hatamızsa (ör. yanıt ayrıştırma) aynen taşı.
   if (err && typeof err.code === 'string' && err.code.startsWith('AI_PROVIDER_')) {
     return err;
   }
@@ -125,22 +144,28 @@ function _mapProviderError(err) {
 function _parseStructuredResponse(response) {
   if (!_isPlainObject(response)) throw _err(CODES.RESPONSE_INVALID);
 
-  // Güvenlik: reddedilmiş üretim ayrı kod.
-  if (response.stop_reason === 'refusal') throw _err(CODES.REFUSED);
+  const stopReason = typeof response.stop_reason === 'string' ? response.stop_reason : null;
+
+  // Güvenlik: reddedilmiş üretim → ayrı, güvenli kod (stop_reason güvenli teşhis metası).
+  if (stopReason === 'refusal') throw _err(CODES.REFUSED);
+
+  // max_tokens ile kesilmiş (truncated) yanıt → ayrı, güvenli kod (kısmi çıktı GÜVENİLMEZ).
+  if (stopReason === 'max_tokens') throw _err(CODES.RESPONSE_TRUNCATED);
 
   const content = response.content;
   if (!Array.isArray(content) || content.length === 0) throw _err(CODES.RESPONSE_INVALID);
 
-  const textBlocks = content.filter(
+  // İlk GEÇERLİ text bloğunu güvenli biçimde seç (text olmayan bloklar atlanır).
+  const textBlock = content.find(
     (b) => _isPlainObject(b) && b.type === 'text' && typeof b.text === 'string'
   );
-  if (textBlocks.length === 0) throw _err(CODES.RESPONSE_INVALID);
+  if (!textBlock) throw _err(CODES.RESPONSE_INVALID);
 
-  const text = textBlocks.map((b) => b.text).join('');
+  const text = textBlock.text;
   if (text.trim().length === 0) throw _err(CODES.RESPONSE_INVALID);
 
-  // Beklenmeyen bitiş sebebi (ör. max_tokens ile kesilmiş) → güvenli reddet.
-  if (typeof response.stop_reason === 'string' && !SAFE_STOP_REASONS.includes(response.stop_reason)) {
+  // Diğer beklenmeyen bitiş sebepleri (ör. tool_use/pause_turn) → güvenli reddet.
+  if (stopReason !== null && !SAFE_STOP_REASONS.includes(stopReason)) {
     throw _err(CODES.RESPONSE_INVALID);
   }
 
@@ -152,29 +177,6 @@ function _parseStructuredResponse(response) {
   }
   if (!_isPlainObject(parsed)) throw _err(CODES.RESPONSE_INVALID);
   return parsed;
-}
-
-// ── Zaman aşımı korumalı çağrı ────────────────────────────────────────────────────
-
-async function _callWithTimeout(client, request, timeoutMs) {
-  const controller = new AbortController();
-  let timer = null;
-  const timeoutPromise = new Promise((_resolve, reject) => {
-    timer = setTimeout(() => {
-      try { controller.abort(); } catch (_e) { /* yoksay */ }
-      reject(_err(CODES.TIMEOUT));
-    }, timeoutMs);
-  });
-
-  try {
-    // Girdi savunması: create bir Promise döndürmeli.
-    const createPromise = Promise.resolve().then(() =>
-      client.messages.create(request, { signal: controller.signal, timeout: timeoutMs })
-    );
-    return await Promise.race([createPromise, timeoutPromise]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 // ── Public factory ────────────────────────────────────────────────────────────────
@@ -236,9 +238,11 @@ function createAnthropicProvider(options = {}) {
       // 4) İstemci (production'da resmi SDK; test'te sahte). API key request gövdesine girmez.
       const client = createClient({ apiKey, timeoutMs, maxOutputTokens });
 
+      // TEK çağrı; SDK'nın kendi timeout mekanizması + istek seviyesinde maxRetries: 0.
+      // Ayrı iptal denetleyici / yarış promise'i YOK → çift iptal/çift handle kapatma ihtimali yok.
       let response;
       try {
-        response = await _callWithTimeout(client, request, timeoutMs);
+        response = await client.messages.create(request, { maxRetries: NO_RETRIES });
       } catch (err) {
         throw _mapProviderError(err);
       }

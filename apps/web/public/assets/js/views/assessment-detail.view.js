@@ -23,6 +23,78 @@
     return MATURITY_LABELS[level] || level;
   }
 
+  // Statik sekme ikonları (veri içermez — güvenli).
+  var TAB_ICONS = {
+    scores: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>',
+    open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+    expert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6v6l4 2"/></svg>',
+    report: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
+  };
+
+  // Radar grafiği — yalnızca gerçek tarayıcıda (createElementNS) üretilir; testteki
+  // mock DOM'da güvenle atlanır. innerHTML KULLANMAZ (setAttribute ile çizer).
+  function buildRadarChart(dims) {
+    if (!dims || !dims.length) return null;
+    if (typeof document.createElementNS !== 'function') return null;
+    var NS = 'http://www.w3.org/2000/svg';
+    var W = 320, H = 300, cx = 160, cy = 150, R = 108, N = dims.length;
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('class', 'radar-svg');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Boyut skorları radar grafiği');
+    function pt(i, r) {
+      var ang = -Math.PI / 2 + i * 2 * Math.PI / N;
+      return [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+    }
+    [0.25, 0.5, 0.75, 1].forEach(function (f) {
+      var pts = dims.map(function (_, i) { return pt(i, R * f).join(','); }).join(' ');
+      var poly = document.createElementNS(NS, 'polygon');
+      poly.setAttribute('points', pts);
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke', 'var(--line-2)');
+      poly.setAttribute('stroke-width', '1');
+      svg.appendChild(poly);
+    });
+    dims.forEach(function (_, i) {
+      var p = pt(i, R);
+      var ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', cx); ln.setAttribute('y1', cy);
+      ln.setAttribute('x2', p[0]); ln.setAttribute('y2', p[1]);
+      ln.setAttribute('stroke', 'var(--line-2)'); ln.setAttribute('stroke-width', '1');
+      svg.appendChild(ln);
+    });
+    function clamp(v) { var n = Number(v); if (!isFinite(n)) return 0; return Math.max(0, Math.min(100, n)); }
+    var dpts = dims.map(function (d, i) { return pt(i, R * clamp(d.dimensionScore) / 100).join(','); }).join(' ');
+    var area = document.createElementNS(NS, 'polygon');
+    area.setAttribute('points', dpts);
+    area.setAttribute('fill', 'color-mix(in srgb, var(--teal) 24%, transparent)');
+    area.setAttribute('stroke', 'var(--teal)');
+    area.setAttribute('stroke-width', '2.5');
+    area.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(area);
+    dims.forEach(function (d, i) {
+      var p = pt(i, R * clamp(d.dimensionScore) / 100);
+      var c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', '3.5');
+      c.setAttribute('fill', 'var(--teal-dark)');
+      c.setAttribute('stroke', 'var(--surface)'); c.setAttribute('stroke-width', '1.5');
+      svg.appendChild(c);
+      // Boyut kodu etiketi
+      var lp = pt(i, R + 16);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', lp[0]); tx.setAttribute('y', lp[1]);
+      tx.setAttribute('text-anchor', 'middle');
+      tx.setAttribute('dominant-baseline', 'middle');
+      tx.setAttribute('font-size', '9');
+      tx.setAttribute('fill', 'var(--muted)');
+      tx.textContent = d.dimensionCode || '';
+      svg.appendChild(tx);
+    });
+    return svg;
+  }
+
   function render(assessmentId) {
     current = { assessment: null, scores: {}, dimensions: [] };
     window.KPYApp.views.Shell.render(function (main) {
@@ -126,9 +198,93 @@
       content.appendChild(archBanner);
     }
 
-    content.appendChild(buildGeneralCard(a));
-    content.appendChild(buildScoreSection(a));
-    content.appendChild(buildSummarySection(a));
+    // ── Sekme yapısı ──────────────────────────────────────────────────────────
+    // Bölümler alt alta yerine sekmelere dağıtılır; tüm id'ler ve mount hedefleri
+    // korunur (mevcut testler getElementById ile erişmeye devam eder).
+    var TAB_DEFS = [
+      { id: 'scores', label: 'Genel & Skorlar' },
+      { id: 'open', label: 'Açık Uçlu' },
+      { id: 'expert', label: 'YZ Uzman Analizi' },
+      { id: 'report', label: 'AI Rapor' },
+    ];
+    var tabBar = document.createElement('div');
+    tabBar.className = 'detail-tabs';
+    tabBar.setAttribute('role', 'tablist');
+    var tabButtons = [];
+    var panesById = {};
+    TAB_DEFS.forEach(function (t, i) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'detail-tab' + (i === 0 ? ' active' : '');
+      btn.id = 'detail-tab-' + t.id;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('data-tab', t.id);
+      btn.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
+      var ico = document.createElement('span');
+      ico.className = 'detail-tab-ico';
+      ico.innerHTML = TAB_ICONS[t.id] || '';
+      btn.appendChild(ico);
+      var lbl = document.createElement('span');
+      lbl.textContent = t.label;
+      btn.appendChild(lbl);
+      btn.addEventListener('click', function () { activateTab(t.id); });
+      tabBar.appendChild(btn);
+      tabButtons.push(btn);
+
+      var pane = document.createElement('div');
+      pane.className = 'detail-pane' + (i === 0 ? ' active' : '');
+      pane.id = 'detail-pane-' + t.id;
+      pane.setAttribute('role', 'tabpanel');
+      panesById[t.id] = pane;
+    });
+
+    function activateTab(id) {
+      tabButtons.forEach(function (b) {
+        var on = b.getAttribute('data-tab') === id;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      TAB_DEFS.forEach(function (t) {
+        if (panesById[t.id]) panesById[t.id].classList.toggle('active', t.id === id);
+      });
+    }
+
+    content.appendChild(tabBar);
+
+    // Sekme 1: Genel & Skorlar (+ özet + çift skor)
+    panesById.scores.appendChild(buildGeneralCard(a));
+    panesById.scores.appendChild(buildScoreSection(a));
+    panesById.scores.appendChild(buildSummarySection(a));
+    var dualHost = document.createElement('div');
+    dualHost.id = 'assessment-dual-score-host';
+    panesById.scores.appendChild(dualHost);
+
+    // Sekme 2: Açık Uçlu
+    var openEndedHost = document.createElement('div');
+    openEndedHost.id = 'assessment-open-ended-host';
+    panesById.open.appendChild(openEndedHost);
+
+    // Sekme 3: YZ Uzman Analizi
+    var expertHost = document.createElement('div');
+    expertHost.id = 'assessment-expert-analysis-host';
+    panesById.expert.appendChild(expertHost);
+
+    // Sekme 4: AI Rapor
+    var aiHost = document.createElement('div');
+    aiHost.id = 'assessment-ai-report-host';
+    panesById.report.appendChild(aiHost);
+
+    TAB_DEFS.forEach(function (t) { content.appendChild(panesById[t.id]); });
+
+    // Alt modülleri host'larına bağla (guard'lı — modül yoksa ekran bozulmaz).
+    var AiReport = window.KPYApp.views && window.KPYApp.views.AssessmentAiReport;
+    if (AiReport && typeof AiReport.mount === 'function') { AiReport.mount(aiHost, a); }
+    var OpenEnded = window.KPYApp.views && window.KPYApp.views.AssessmentOpenEnded;
+    if (OpenEnded && typeof OpenEnded.mount === 'function') { OpenEnded.mount(openEndedHost, a); }
+    var DualScore = window.KPYApp.views && window.KPYApp.views.AssessmentDualScore;
+    if (DualScore && typeof DualScore.mount === 'function') { DualScore.mount(dualHost, a); }
+    var Expert = window.KPYApp.views && window.KPYApp.views.AssessmentExpertAnalysis;
+    if (Expert && typeof Expert.mount === 'function') { Expert.mount(expertHost, a); }
 
     loadScoresAndCriteria(a);
     loadSummary(a);
@@ -604,6 +760,20 @@
     body.appendChild(overallBox);
 
     var dims = data.dimensions || [];
+
+    // Radar grafiği (gerçek tarayıcıda; boyut skorlarını görselleştirir).
+    var radarEl = buildRadarChart(dims);
+    if (radarEl) {
+      var radarWrap = document.createElement('div');
+      radarWrap.className = 'summary-radar';
+      var radarCap = document.createElement('div');
+      radarCap.className = 'summary-radar-cap';
+      radarCap.textContent = 'Boyut Radar Haritası';
+      radarWrap.appendChild(radarCap);
+      radarWrap.appendChild(radarEl);
+      body.appendChild(radarWrap);
+    }
+
     if (dims.length) {
       var tableWrap = document.createElement('div');
       tableWrap.style.overflowX = 'auto';

@@ -74,7 +74,11 @@
     R.register('assessments', function () {
       var hash = R.currentHash();
       var parts = hash.split('/');
-      if (parts.length >= 2 && parts[1]) {
+      // Yazdırma alt yolu: assessments/:aid/ai-reports/:rid/print
+      if (parts.length >= 5 && parts[2] === 'ai-reports' && parts[4] === 'print' &&
+        V.AssessmentAiReportPrint && typeof V.AssessmentAiReportPrint.render === 'function') {
+        V.AssessmentAiReportPrint.render(parts[1], parts[3]);
+      } else if (parts.length >= 2 && parts[1]) {
         V.AssessmentDetail.render(parts[1]);
       } else {
         V.Assessments.render();

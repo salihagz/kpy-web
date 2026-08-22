@@ -114,20 +114,20 @@
       kpiGrid.style.marginBottom = '28px';
 
       if (hasPerm(permissions, 'companies.view')) {
-        kpiGrid.appendChild(buildKpiCard('kpi-companies-total', 'Toplam Firma', 'teal', 'Kayıtlı firmalar'));
-        kpiGrid.appendChild(buildKpiCard('kpi-companies-active', 'Aktif Firma', 'teal', 'Arşivlenmemiş'));
+        kpiGrid.appendChild(buildKpiCard('kpi-companies-total', 'Toplam Firma', 'teal', 'Kayıtlı firmalar', 'building'));
+        kpiGrid.appendChild(buildKpiCard('kpi-companies-active', 'Aktif Firma', 'teal', 'Arşivlenmemiş', 'building'));
       }
       if (hasPerm(permissions, 'visits.view')) {
-        kpiGrid.appendChild(buildKpiCard('kpi-visits-total', 'Toplam Ziyaret', 'navy', 'Aktif ziyaretler'));
-        kpiGrid.appendChild(buildKpiCard('kpi-visits-planned', 'Planlanan Ziyaret', 'navy', 'planned'));
-        kpiGrid.appendChild(buildKpiCard('kpi-visits-completed', 'Tamamlanan Ziyaret', 'navy', 'completed'));
+        kpiGrid.appendChild(buildKpiCard('kpi-visits-total', 'Toplam Ziyaret', 'navy', 'Aktif ziyaretler', 'calendar'));
+        kpiGrid.appendChild(buildKpiCard('kpi-visits-planned', 'Planlanan Ziyaret', 'navy', 'planned', 'calendar'));
+        kpiGrid.appendChild(buildKpiCard('kpi-visits-completed', 'Tamamlanan Ziyaret', 'navy', 'completed', 'check'));
       }
       if (hasPerm(permissions, 'assessments.view')) {
-        kpiGrid.appendChild(buildKpiCard('kpi-assessments-total', 'Toplam Değerlendirme', 'teal', 'Aktif değerlendirmeler'));
-        kpiGrid.appendChild(buildKpiCard('kpi-assessments-completed', 'Tamamlanan Değerlendirme', 'teal', 'completed + approved'));
-        kpiGrid.appendChild(buildKpiCard('kpi-summaries-count', 'Hesaplanmış Özet', 'navy', 'İlk ' + SUMMARY_SCAN + ' taranır'));
-        kpiGrid.appendChild(buildKpiCard('kpi-avg-score', 'Ortalama Skor', 'navy', '0–100'));
-        kpiGrid.appendChild(buildKpiCard('kpi-common-maturity', 'En Yaygın Olgunluk', 'navy', 'Taranan özetler'));
+        kpiGrid.appendChild(buildKpiCard('kpi-assessments-total', 'Toplam Değerlendirme', 'teal', 'Aktif değerlendirmeler', 'check'));
+        kpiGrid.appendChild(buildKpiCard('kpi-assessments-completed', 'Tamamlanan Değerlendirme', 'teal', 'completed + approved', 'check'));
+        kpiGrid.appendChild(buildKpiCard('kpi-summaries-count', 'Hesaplanmış Özet', 'navy', 'İlk ' + SUMMARY_SCAN + ' taranır', 'layers'));
+        kpiGrid.appendChild(buildKpiCard('kpi-avg-score', 'Ortalama Skor', 'navy', '0–100', 'chart'));
+        kpiGrid.appendChild(buildKpiCard('kpi-common-maturity', 'En Yaygın Olgunluk', 'navy', 'Taranan özetler', 'award'));
       }
       content.appendChild(kpiGrid);
 
@@ -435,9 +435,25 @@
     body.appendChild(err);
   }
 
-  function buildKpiCard(id, label, color, sub) {
+  // Statik ikon seti (veri içermez — güvenli innerHTML).
+  var KPI_ICONS = {
+    building: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+    chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>',
+    layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></svg>',
+    award: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="6"/><path d="M8.2 13.9 7 22l5-3 5 3-1.2-8.1"/></svg>'
+  };
+
+  function buildKpiCard(id, label, color, sub, iconKey) {
     var card = document.createElement('div');
     card.className = 'stat-card ' + (color || '');
+    if (iconKey && KPI_ICONS[iconKey]) {
+      var ico = document.createElement('div');
+      ico.className = 'stat-ico ' + (color || '');
+      ico.innerHTML = KPI_ICONS[iconKey];
+      card.appendChild(ico);
+    }
     var lbl = document.createElement('div');
     lbl.className = 'stat-label';
     lbl.textContent = label;

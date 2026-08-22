@@ -204,9 +204,10 @@ test('1. 007_ai_assessment_reports.sql migration dosyası vardır', async () => 
 test('2. Migration runner 007\'yi en son ve doğru numarayla algılar', async () => {
   const files = await loadMigrationFiles(MIGRATIONS_DIR);
   assert.ok(files.length >= 7, 'En az 7 migration olmalı');
-  const last = files[files.length - 1];
-  assert.equal(last.version, 7);
-  assert.equal(last.name, MIGRATION_007);
+  // 007 doğru numara/adla algılanmalı (sonradan 008+ eklense de).
+  const m007 = files.find((f) => f.version === 7);
+  assert.ok(m007, '007 migration bulunmalı');
+  assert.equal(m007.name, MIGRATION_007);
 });
 
 test('3. ai_assessment_reports tablosu migration ile oluşur', { skip: SKIP_NO_DB }, async () => {
@@ -215,10 +216,10 @@ test('3. ai_assessment_reports tablosu migration ile oluşur', { skip: SKIP_NO_D
   });
 });
 
-test('4. app_meta schema_version 7 olur', { skip: SKIP_NO_DB }, async () => {
+test('4. app_meta schema_version >= 7 olur (007 sonrası)', { skip: SKIP_NO_DB }, async () => {
   await withTestSchema(async ({ pool }) => {
     const res = await pool.query("SELECT value FROM app_meta WHERE key = 'schema_version'");
-    assert.equal(res.rows[0].value, '7');
+    assert.ok(parseInt(res.rows[0].value, 10) >= 7, `schema_version >= 7 olmalı, alınan: ${res.rows[0].value}`);
   });
 });
 
@@ -788,8 +789,16 @@ test('51. Public schema kirlenmez — ai_assessment_reports public\'te (varsa) b
         WHERE table_schema = 'public' AND table_name = 'ai_assessment_reports') AS e`
     );
     if (exists.rows[0].e) {
-      const res = await pool.query('SELECT COUNT(*) AS c FROM public.ai_assessment_reports');
-      assert.equal(parseInt(res.rows[0].c, 10), 0, 'public.ai_assessment_reports boş olmalı');
+      // Resmi sentetik demo (DEMO-KPY-001) verisi "kirlilik" sayılmaz (KPY_DEFAULT seed precedent'i,
+      // WEB-10A3). Yalnız demo dışı raporlar public'te 0 olmalıdır.
+      const res = await pool.query(
+        `SELECT COUNT(*) AS c FROM public.ai_assessment_reports ar
+          WHERE NOT EXISTS (
+            SELECT 1 FROM public.assessments a
+              JOIN public.companies c ON a.company_id = c.id
+             WHERE a.id = ar.assessment_id AND c.company_code = 'DEMO-KPY-001')`
+      );
+      assert.equal(parseInt(res.rows[0].c, 10), 0, 'public.ai_assessment_reports (resmi DEMO-KPY-001 demosu hariç) boş olmalı');
     }
   } finally {
     await pool.end().catch(() => {});

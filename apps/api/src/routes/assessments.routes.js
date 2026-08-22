@@ -32,6 +32,17 @@ const {
   updateReportContent,
   approveReport,
 } = require('../services/assessment-ai-report.service');
+const {
+  listQuestionsAndAnswers,
+  saveAnswers,
+} = require('../services/assessment-open-ended-answer.service');
+const { getDualScore } = require('../services/assessment-dual-score.service');
+const {
+  generateExpertAnalysis,
+  listRuns: listExpertRuns,
+  getRun: getExpertRun,
+} = require('../services/assessment-ai-expert-analysis.service');
+const { createReportFromRun } = require('../services/assessment-expert-report.service');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -254,6 +265,26 @@ function createAssessmentsRouter(pool) {
     }
   );
 
+  // GET /api/v1/assessments/:id/dual-score  (5+100 skor, olgunluk, tamamlanma, kıyaslama)
+  router.get(
+    '/:id/dual-score',
+    requireAuth, requirePasswordChanged, requirePermission('assessments.view'),
+    async (req, res, next) => {
+      try {
+        if (!UUID_RE.test(req.params.id)) {
+          return res.status(400).json({ ok: false, error: 'Geçersiz değerlendirme kimliği formatı.' });
+        }
+        const result = await getDualScore(req.params.id, req.user, { pool });
+        if (!result.ok) {
+          return res.status(result.status).json({ ok: false, error: result.error });
+        }
+        res.json({ ok: true, success: true, data: result.data });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   // DELETE /api/v1/assessments/:id/scores/:criterionId
   router.delete(
     '/:id/scores/:criterionId',
@@ -419,6 +450,115 @@ function createAssessmentsRouter(pool) {
           return res.status(result.status).json({ ok: false, error: result.error, code: result.code });
         }
         res.json({ ok: true, report: result.report });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // ── AI Uzman Analizleri (§7) ──────────────────────────────────────────────
+  // POST /api/v1/assessments/:id/expert-analyses  (yeni uzman analizi çalıştır)
+  router.post(
+    '/:id/expert-analyses',
+    requireAuth, requirePasswordChanged, requirePermission('assessments.edit'),
+    async (req, res, next) => {
+      try {
+        if (!UUID_RE.test(req.params.id)) {
+          return res.status(400).json({ ok: false, error: 'Geçersiz değerlendirme kimliği formatı.' });
+        }
+        const result = await generateExpertAnalysis(req.params.id, req.body || {}, req.user, { pool });
+        if (!result.ok) {
+          return res.status(result.status).json({ ok: false, error: result.error, code: result.code });
+        }
+        res.status(result.status || 201).json({ ok: true, run: result.run });
+      } catch (err) { next(err); }
+    }
+  );
+
+  // GET /api/v1/assessments/:id/expert-analyses  (geçmiş analizler)
+  router.get(
+    '/:id/expert-analyses',
+    requireAuth, requirePasswordChanged, requirePermission('assessments.view'),
+    async (req, res, next) => {
+      try {
+        if (!UUID_RE.test(req.params.id)) {
+          return res.status(400).json({ ok: false, error: 'Geçersiz değerlendirme kimliği formatı.' });
+        }
+        const result = await listExpertRuns(req.params.id, req.user, { pool });
+        if (!result.ok) {
+          return res.status(result.status).json({ ok: false, error: result.error, code: result.code });
+        }
+        res.json({ ok: true, items: result.items, total: result.total });
+      } catch (err) { next(err); }
+    }
+  );
+
+  // GET /api/v1/assessments/:id/expert-analyses/:runId  (analiz detayı)
+  router.get(
+    '/:id/expert-analyses/:runId',
+    requireAuth, requirePasswordChanged, requirePermission('assessments.view'),
+    async (req, res, next) => {
+      try {
+        if (!UUID_RE.test(req.params.id) || !UUID_RE.test(req.params.runId)) {
+          return res.status(400).json({ ok: false, error: 'Geçersiz kimlik formatı.' });
+        }
+        const result = await getExpertRun(req.params.id, req.params.runId, req.user, { pool });
+        if (!result.ok) {
+          return res.status(result.status).json({ ok: false, error: result.error, code: result.code });
+        }
+        res.json({ ok: true, run: result.run });
+      } catch (err) { next(err); }
+    }
+  );
+
+  // POST /api/v1/assessments/:id/expert-analyses/:runId/create-report  (analizden 25 bölümlü rapor)
+  router.post(
+    '/:id/expert-analyses/:runId/create-report',
+    requireAuth, requirePasswordChanged, requirePermission('assessments.edit'),
+    async (req, res, next) => {
+      try {
+        if (!UUID_RE.test(req.params.id) || !UUID_RE.test(req.params.runId)) {
+          return res.status(400).json({ ok: false, error: 'Geçersiz kimlik formatı.' });
+        }
+        const result = await createReportFromRun(req.params.id, req.params.runId, req.user, { pool });
+        if (!result.ok) {
+          return res.status(result.status).json({ ok: false, error: result.error, code: result.code });
+        }
+        res.status(result.status || 201).json({ ok: true, report: result.report });
+      } catch (err) { next(err); }
+    }
+  );
+
+  // GET /api/v1/assessments/:id/open-ended-answers
+  router.get(
+    '/:id/open-ended-answers',
+    requireAuth, requirePasswordChanged, requirePermission('assessments.view'),
+    async (req, res, next) => {
+      try {
+        if (!UUID_RE.test(req.params.id)) {
+          return res.status(400).json({ ok: false, error: 'Geçersiz değerlendirme kimliği formatı.' });
+        }
+        const result = await listQuestionsAndAnswers(req.params.id, req.user, { pool });
+        if (!result.ok) return res.status(result.status).json({ ok: false, error: result.error, code: result.code });
+        res.json({ ok: true, assessmentId: result.assessmentId, templateId: result.templateId, questions: result.questions, completion: result.completion });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // PUT /api/v1/assessments/:id/open-ended-answers
+  router.put(
+    '/:id/open-ended-answers',
+    requireAuth, requirePasswordChanged, requirePermission('assessments.edit'),
+    async (req, res, next) => {
+      try {
+        if (!UUID_RE.test(req.params.id)) {
+          return res.status(400).json({ ok: false, error: 'Geçersiz değerlendirme kimliği formatı.' });
+        }
+        const result = await saveAnswers(req.params.id, req.body || {}, req.user, { pool });
+        if (!result.ok) return res.status(result.status).json({ ok: false, error: result.error, code: result.code });
+        res.json({ ok: true, assessmentId: result.assessmentId, templateId: result.templateId, questions: result.questions, completion: result.completion });
       } catch (err) {
         next(err);
       }

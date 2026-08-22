@@ -28,6 +28,17 @@ const crypto = require('node:crypto');
 const { buildReportInput } = require('./assessment-report-input.service');
 const { createAiProvider } = require('./ai-provider.service');
 const { sanitizeReportOutput } = require('./ai-report-validation.service');
+const {
+  validateExpertReportOutput,
+  buildEditedExpertReport,
+  EXPERT_REPORT_SCHEMA_VERSION,
+} = require('./ai-expert-report-validation.service');
+
+// Kayıtlı çıktının uzman raporu ('2.0') olup olmadığını güvenle belirler.
+function _isExpertReport(outputJson) {
+  return isPlainObjectLike(outputJson) && outputJson.schemaVersion === EXPERT_REPORT_SCHEMA_VERSION;
+}
+function isPlainObjectLike(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 const { writeAuditLog } = require('./audit.service');
 const { hasPermission } = require('../auth/permissions');
 const {
@@ -541,13 +552,26 @@ async function updateReportContent(assessmentId, reportId, output, actor, option
       return _fail(409, ERROR_CODES.EDIT_NOT_ALLOWED, 'Yalnızca inceleme (review) aşamasındaki rapor düzenlenebilir.');
     }
 
-    const context = buildValidationContext(row.input_snapshot);
     let clean;
-    try {
-      clean = sanitizeReportOutput(output, context);
-    } catch (e) {
-      await client.query('ROLLBACK');
-      return _fail(422, e.code || 'AI_REPORT_OUTPUT_INVALID', e.message);
+    let confidence;
+    if (_isExpertReport(row.output_json)) {
+      // 25 bölümlü uzman raporu ('2.0'): skor/yapı/uyarı/disclaimer korunur, metinler düzenlenir.
+      try {
+        clean = buildEditedExpertReport(output, row.edited_output_json || row.output_json);
+      } catch (e) {
+        await client.query('ROLLBACK');
+        return _fail(422, e.code || 'EXPERT_REPORT_OUTPUT_INVALID', e.message);
+      }
+      confidence = clean.overallAssessment && clean.overallAssessment.confidenceLevel ? clean.overallAssessment.confidenceLevel : row.confidence_level;
+    } else {
+      const context = buildValidationContext(row.input_snapshot);
+      try {
+        clean = sanitizeReportOutput(output, context);
+      } catch (e) {
+        await client.query('ROLLBACK');
+        return _fail(422, e.code || 'AI_REPORT_OUTPUT_INVALID', e.message);
+      }
+      confidence = clean.confidenceLevel;
     }
 
     const upd = await client.query(
@@ -557,7 +581,7 @@ async function updateReportContent(assessmentId, reportId, output, actor, option
               updated_at = CURRENT_TIMESTAMP
         WHERE id = $3 AND status = 'review'
         RETURNING *`,
-      [JSON.stringify(clean), clean.confidenceLevel, reportId]
+      [JSON.stringify(clean), confidence, reportId]
     );
 
     await writeAuditLog(client, {
@@ -616,9 +640,12 @@ async function approveReport(assessmentId, reportId, actor, options = {}) {
 
     // Effective output'u yeniden doğrula (edited varsa o esas alınır).
     const effective = row.edited_output_json || row.output_json;
-    const context = buildValidationContext(row.input_snapshot);
     try {
-      sanitizeReportOutput(effective, context);
+      if (_isExpertReport(effective)) {
+        validateExpertReportOutput(effective);
+      } else {
+        sanitizeReportOutput(effective, buildValidationContext(row.input_snapshot));
+      }
     } catch (e) {
       await client.query('ROLLBACK');
       return _fail(422, e.code || 'AI_REPORT_OUTPUT_INVALID', e.message);

@@ -5,3 +5,8 @@ node_modules/
 coverage/
 logs/
 *.log
+
+# Claude Code local notes (contains dev creds; not app code)
+memory/
+# Geçici tasarım/mockup dosyaları
+scratchpad/

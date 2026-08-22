@@ -812,6 +812,176 @@ Claude cevabını sonradan ölçebilecek offline kalite değerlendirme motorunu 
 
 ---
 
+## WEB-10B2B: Tek Canlı Claude Smoke Testi ve Sağlayıcı Kapanış Sertleştirmesi ✅
+
+**Amaç:** Yerel API anahtarıyla **tek** canlı Claude smoke çağrısını güvenle çalıştırmak; önceki
+denemelerdeki zaman aşımı/çift-iptal (libuv) sorununu gidermek.
+
+**Yapılanlar:**
+1. `anthropic-provider.service.js` sertleştirildi: **tek** zaman aşımı mekanizması (SDK'nın kendi
+   `timeout`'u), `AbortController`+`Promise.race`+`setTimeout` kaldırıldı; `maxRetries:0` hem client
+   kurulumunda hem istek seviyesinde; `client.messages.create` **tam bir kez** ✅
+2. `stop_reason` eşlemesi: `max_tokens` → ayrı güvenli `AI_PROVIDER_RESPONSE_TRUNCATED`;
+   `refusal` → `AI_PROVIDER_REFUSED`; `content.find` ile ilk geçerli text bloğu; JSON parse +
+   plain-object kontrolü korundu; `max_tokens` varsayılanı 5000 ✅
+3. Sağlayıcı hiçbir şey loglamaz (text/API key/request id/ham hata/stack sızmaz); backend
+   sanitize/validate/grounding/security **değiştirilmedi** ✅
+4. Test izolasyonu: `#11`/`#94` DB testleri `.env` canlı anahtarıyla gerçek ağ çağrısı yapıyordu →
+   `withoutAiCredentials()` ile sarıldı (deterministik CONFIGURATION_REQUIRED, ağ yok) ✅
+5. Provider testleri 35 → 45; `npm test` → **1797/1797** yeşil; offline smoke 100/100 PASS ✅
+6. **Tek canlı Claude smoke PASS** (mode=live, provider=anthropic, model=claude-sonnet-5,
+   schema/validation/grounding=true, confidence=medium, strengths 3/dev 3/risks 3/actions 4,
+   **qualityScore 100/100**). Üretim ve tüm doğrulamalar geçti ✅
+7. **Bilinen sınırlama:** PASS'tan sonra süreç kapanışında Windows/Node `UV_HANDLE_CLOSING`
+   (`src\win\async.c:76`) assertion'ı; yalnız kapanış/temizlik artefaktı, üretim/doğrulama sonucuna
+   etkisi yok. Teşhis için **başka canlı çağrı yapılmadı** ✅
+
+**Sonuç raporu:** `WEB_10B2B_RESULT.md`
+
+**Sonraki görev:** WEB-10C (AI rapor frontend'i — versiyon geçmişi, düzenleme ve onay iş akışı UI).
+
+---
+
+## WEB-10C1: AI Raporu Oluşturma, Görüntüleme ve Versiyon Geçmişi Arayüzü ✅
+
+**Amaç:** Assessment detay ekranına, mevcut altı backend endpoint'i üzerine oturan salt görüntüleme +
+oluşturma + versiyon geçmişi arayüzünü eklemek (düzenleme/onay/PDF hariç → WEB-10C2).
+
+**Yapılanlar:**
+1. `apps/web/public/assets/js/repositories/ai-report.repository.js` — `AiReportRepository`
+   (generate/list/getLatest/getById); generate gövdesi yalnız `{provider:'anthropic',
+   promptVersion:'kpy-report-v1'}`; apiKey/model/timeout/snapshot GÖNDERMEZ; CSRF/timeout merkezî
+   ApiClient'te; kendi fetch/XHR/console yok ✅
+2. `apps/web/public/assets/js/views/assessment-ai-report.view.js` — `AssessmentAiReport.mount(container, a)`;
+   durum kartı (sürüm/durum/güven/sağlayıcı/tarihler/düzenlenmiş rozeti; model küçük ikincil), 10 içerik
+   bölümü, empty/loading/error, generate onay+tek-istek+loading, güvenli hata eşlemesi, XSS-inert (textContent,
+   innerHTML yok), a11y (aria-live/role=alert/gerçek button/aria-current), responsive flex-wrap ✅
+3. Versiyon geçmişi: `list` (yeni→eski) + `getById` seçim (yalnız içerik paneli) + eski sürüm notu +
+   "En Güncel Sürüme Dön"; detay-token ile geç-yanıt/yarış koruması; destroy ile unmount koruması ✅
+4. `assessment-detail.view.js` guard'lı entegrasyon (`typeof AiReport.mount === 'function'`) → modül yoksa
+   mevcut ekran bozulmaz; index.html'e iki defer script; iki package test script'i ✅
+5. 90 yeni test (repository 16 + view 74); `npm test` → **1887/1887** yeşil; mock ApiClient/mock DOM, canlı
+   Anthropic/backend çağrısı yok; public DB kirletilmedi; backend/migration değişmedi ✅
+
+**Sonuç raporu:** `WEB_10C1_RESULT.md`
+
+**Sonraki görev:** WEB-10C2 (AI raporu düzenleme ve insan onayı arayüzü).
+
+---
+
+## WEB-10C2: AI Raporu Düzenleme ve İnsan Onayı Arayüzü ✅
+
+**Amaç:** WEB-10C1 salt-görüntüleme arayüzüne review düzenleme, kaydetme, orijinal çıktı koruma/görüntüleme
+ve admin insan onayı eklemek (PDF/yazdırma/WYSIWYG/backend değişikliği hariç).
+
+**Yapılanlar:**
+1. `ai-report.repository.js` — `update(id, reportId, output)` PUT `{output}` (gizli/türetilmiş alan yok);
+   `approve(id, reportId)` POST `{}`; encodeURIComponent; CSRF merkezî ✅
+2. `assessment-ai-report.view.js` — review düzenleme formu (executiveSummary/strengths/developments/risks/
+   actions/comparison/roadmap editable; dimensionCode/score/priority/order/related/warnings/confidence/
+   disclaimer readonly); deep-clone editDraft (selectedReport mutate edilmez); frontend validation + whitelist
+   `buildOutputPayload` (unknown/snapshot/undefined/NaN elenir, schemaVersion 1.0 zorlanır) ✅
+3. Save akışı: çift-tık koruması, disabled + aria-live, **backend report esas**, hasEditedOutput badge, hata
+   formu korur; cancel/sürüm-değişimi dirty onay diyaloğu; actionToken yarış + destroy unmount koruması ✅
+4. Orijinal↔düzenlenmiş toggle (aria-pressed), originalOutput salt-okunur; approve confirmation dialog
+   (role=dialog/aria-modal/aria-labelledby/Escape/odak dönüşü), immutable onaylı görünüm, superseded bilgi
+   kutusu + onay metadata korunur; güvenli Türkçe hata eşlemesi ✅
+5. XSS: element.value=safeString + textContent, innerHTML yok; 112 yeni test (repo +10, edit/approve view 102);
+   `npm test` → **1999/1999** yeşil; mock ApiClient/mock DOM, canlı çağrı/DB yok; backend/migration değişmedi ✅
+
+**Sonuç raporu:** `WEB_10C2_RESULT.md`
+
+**Sonraki görev:** WEB-10C3 (AI rapor arayüzü uçtan uca tarayıcı QA, görsel düzenlemeler ve pilot demo hazırlığı).
+
+---
+
+## WEB-10C3: Uçtan Uca Tarayıcı QA, Görsel İyileştirme ve Pilot Demo Hazırlığı ✅
+
+**Amaç:** AI rapor akışını pilot v1 için teslim edilebilir kılmak — generate timeout, uzun-işlem loading,
+görsel/responsive düzeltmeler, durum/rol QA ve sentetik demo (PDF/canlı çağrı hariç).
+
+**Yapılanlar:**
+1. `core/api-client.js` — `request()` per-request `options.timeoutMs` okur (yoksa global 30000 korunur;
+   gövdeye/başlığa konmaz). `ai-report.repository.js` — `generate` `{timeoutMs:240000}` geçer; diğerleri
+   varsayılan; `GENERATE_TIMEOUT_MS=240000` ✅
+2. Generate loading mesajı "Claude değerlendirme verilerini analiz ediyor. Bu işlem birkaç dakika sürebilir.";
+   disabled + ikinci istek engeli + unmount güvenliği korunur ✅
+3. `assets/css/ai-report.css` (index.html'de bağlı) — longtext/code/badges/actions/layout/field/dialog için
+   overflow-wrap/word-break/flex-wrap/box-sizing + mobil `@media`; view uzun-metin/badge/form/dialog sınıflara
+   bağlandı (satır-içi tekrar azaltıldı) ✅
+4. `scripts/prepare-ai-report-demo.js` (`demo:prepare-ai-report`) — yalnız DEMO-KPY-001, mock sağlayıcı,
+   idempotent, 3 rapor sürümü (superseded/approved/review+edited); API key/PII/hardcoded parola yok; `npm test`
+   çalıştırmaz; admin yoksa güvenli atlar ✅
+5. `PILOT_DEMO_GUIDE.md` (5–7 dk akış, güvenlik, fallback) + `MANUAL_QA_CHECKLIST.md` AI rapor bölümü ✅
+6. 77 yeni test (generate-timeout 14 + browser-qa 50 + demo-preparation 13); `npm test` → **2076/2076** yeşil;
+   mock/izole şema, canlı Anthropic çağrısı/gerçek API key/public DB yazımı yok. Not: interaktif tarayıcı bu
+   ortamda olmadığından piksel-düzeyi görsel manuel tur RESULT'ta dürüstçe "kontrol edilemedi" işaretlendi ✅
+
+**Sonuç raporu:** `WEB_10C3_RESULT.md`
+
+**Sonraki görev:** WEB-10D (Yazdırılabilir kurumsal performans raporu, PDF çıktısı ve pilot v1 son teslim).
+
+---
+
+## WEB-10D1: Yazdırılabilir Kurumsal Performans Raporu ve Tarayıcıdan PDF ✅
+
+**Amaç:** Seçili AI raporunu kurumsal, yazdırılabilir A4 belge görünümünde açıp tarayıcının Yazdır → PDF
+akışıyla almak (server-side PDF/Puppeteer/Word/e-posta/canlı çağrı hariç).
+
+**Yapılanlar:**
+1. Ayrı SPA route `#/assessments/:aid/ai-reports/:rid/print` — `main.js` `assessments` handler'ı guard'lı
+   genişletildi; yeni `assessment-ai-report-print.view.js` `#app`'e doğrudan render (shell/nav DOM'da yok) ✅
+2. Veri: get(assessment) + getById(rapor) → doğrula → CompaniesRepository.get + getSummary; SNAPSHOT istenmez;
+   mismatch/404/failed/generating → güvenli hata; UUID-only generatedBy/approvedBy basılmaz ✅
+3. Belge: KPY Intelligence + alt başlık, firma/assessment meta, skor özeti (1 ondalık/Veri Yok/NaN-Infinity
+   yok), erişilebilir boyut tablosu (caption+th scope), 10 AI bölüm (textContent), onay durumu metinli uyarısı,
+   footer; tek h1/h2 hiyerarşisi ✅
+4. `ai-report-print.css` (index.html'de bağlı): @page A4, shell/nav/toolbar/button/form/dialog gizle,
+   thead table-header-group, tr/kart break-inside:avoid, longtext wrap, doc/table %100 overflow visible, ekran
+   responsive; yeni renk sistemi yok. AI report view aksiyon çubuğuna "Raporu Yazdır / PDF" (review/approved/
+   superseded + assessments.view) → print route ✅
+5. XSS: createElement/textContent, innerHTML yok; apiKey/prompt/snapshot DOM'a girmez; console.log yok. 103
+   yeni test (print view+route 87 + print CSS 16; window.print mock, mock DOM/repo); `npm test` → **2179/2179**
+   yeşil; canlı çağrı/DB yok. PILOT_DEMO_GUIDE.md'ye PDF adımı. Not: interaktif tarayıcı yok → gerçek print/PDF
+   görsel doğrulaması RESULT'ta "kontrol edilemedi" işaretlendi ✅
+
+**Sonuç raporu:** `WEB_10D1_RESULT.md`
+
+**Sonraki görev:** WEB-10D2 (Pilot v1 son tarayıcı QA, demo provası, güvenlik kontrolü ve teslim paketi).
+
+---
+
+## WEB-10D2: Pilot v1 Son Kontrol, Demo Provası ve Teslim Paketi ✅ (CONDITIONAL_READY)
+
+**Amaç:** Pilot v1'i son kez denetlemek, secret/güvenlik taraması yapmak, hazırlığı tek komutlu kılmak ve
+teslim dokümanlarını üretmek (yeni özellik/migration/canlı çağrı/server-side PDF hariç).
+
+**Yapılanlar:**
+1. Güvenlik taraması (değer yazmadan): `.env` gitignore'lu + izlenmiyor, `.env.example` placeholder;
+   frontend'de AI_API_KEY/api.anthropic.com yok; AI view'larda innerHTML/write/eval yok; production kaynakta
+   gömülü key/DB parolası/SESSION_SECRET yok. Tek sk-ant eşleşmesi kasıtlı test fixture'ı ✅
+2. Canlı çağrı izolasyonu: npm test glob canlı smoke + demo scriptini içermez; demo mock; offline smoke mock;
+   canlı smoke ayrı; frontend doğrudan Anthropic'e istek atmaz ✅
+3. `scripts/pilot-readiness-check.js` (`pilot:check`) salt-okur: node/env(boolean)/db-health/migration(>=7)/
+   template/demo/aiProvider(boolean)/frontend/print + overall READY|CONDITIONAL_READY|NOT_READY; DB'ye yazmaz,
+   migration/demo çalıştırmaz, canlı çağrı yok, secret yazmaz; runChecks enjekte edilebilir (DB'siz test) ✅
+4. Teslim paketi: `docs/pilot-v1/` (overview/setup/demo-script/security/known-limitations/acceptance/
+   manual-browser-qa) + `PILOT_VERSION.json` (0.1.0-pilot, schemaVersion 7, ai 1.0, prompt kpy-report-v1,
+   providers mock+anthropic); README + PILOT_DEMO_GUIDE tek-akış (migrate→seed→demo→pilot:check→dev) ✅
+5. 71 yeni test (pilot-readiness 21 + pilot-delivery 25 + pilot-final-security 25); `npm test` → **2250/2250**
+   yeşil; DB'siz mock/fs, canlı çağrı yok, public DB kirlenmedi. `pilot:check` bu ortamda **CONDITIONAL_READY**
+   (demoData WARNING; diğer hard denetimler PASS) ✅
+
+**Pilot durumu:** CONDITIONAL_READY — tüm testler yeşil, kritik güvenlik bulgusu yok; gerçek Chrome manuel
+print/PDF QA turu + demo seed operasyon adımı kalıyor (blocker değil). Production-ready/commercial DEĞİL.
+
+**Sonuç raporu:** `WEB_10D2_RESULT.md`
+
+**Sonraki görev:** Pilot sonrası — gerçek Chrome manuel QA turunun tamamlanması (→ READY) ve production
+hardening (kapsam kararına göre).
+
+---
+
 ## WEB-08: Test Katmanı
 
 **Amaç:** Web sürümü için test altyapısı
@@ -887,3 +1057,18 @@ Claude cevabını sonradan ölçebilecek offline kalite değerlendirme motorunu 
 | WEB-09 | 2 gün | WEB-08 |
 | WEB-10 | 3 gün | WEB-09 |
 | WEB-11 | 2 gün | WEB-10 |
+
+---
+
+## PİLOT v1 FİNAL (0.3.0-pilot) — kısmen tamamlandı (dürüst)
+
+**Tamamlandı (test edilmiş, npm test 2458/2458):** çift skor sistemi (§1), açık uçlu değerlendirme
+(önceki teslim), çok-ajanlı YZ uzman analizi (§4–§8: migration 009, 6 ajan, 4 endpoint, mock
+offline, structured output + grounding + injection savunması), AI Uzman Analizi arayüzü (§9),
+arayüzden tek-tık demo (§3), 25 bölümlü rapor üretimi/saklama (§10), yeni rapor düzenleme/onay (§11).
+
+**Yapılmadı (açık kapsam):** masaüstü-benzeri sidebar/tabs/dashboard arayüz yenilemesi (§2); 25
+bölümün ayrı frontend görünümü + A4 print/PDF; ≥280 yeni test hedefi (~157 yazıldı). Gerçek Chrome
+manuel QA turu bu ortamda yapılamadı.
+
+Ayrıntı: `KPY_PILOT_V1_FINAL_RESULT.md`.

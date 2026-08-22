@@ -1,0 +1,65 @@
+/* ============================================================================
+   AI Destekli Kurumsal Performans Raporu — ortak yerleşim/taşma güvenceleri
+   (WEB-10C3). Yeni renk sistemi tanımlanmaz; yalnız taşma/wrap/responsive
+   davranışı standartlaştırılır. Renkler mevcut değişkenlerden gelir.
+   ============================================================================ */
+
+/* Uzun serbest metinler (yönetici özeti, kanıt, gerekçe, yorum, roadmap,
+   uyarı, disclaimer): kelime kırılabilir, yatay scroll oluşturmaz. */
+.ai-report-longtext {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+/* Boyut kodu / ilgili boyut kodları gibi kısa ama kırılabilir teknik metinler. */
+.ai-report-code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Rozet grupları taşarsa alt satıra sarar. */
+.ai-report-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Buton grupları (generate/edit/approve, form aksiyonları) sarar. */
+.ai-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* İçerik + versiyon geçmişi yerleşimi; dar ekranda tek sütun, yatay scroll yok. */
+.ai-report-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-start;
+}
+.ai-report-main,
+.ai-report-history-panel {
+  min-width: 0;
+}
+
+/* Form alanları tam genişlik ve kutu-boyu; taşma yok. */
+.ai-report-field {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Onay/uyarı diyaloğu: viewport dışına taşmaz. */
+.ai-report-dialog {
+  max-width: 480px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .ai-report-layout { flex-direction: column; }
+  .ai-report-dialog { max-width: 100%; margin: 0 8px; }
+}

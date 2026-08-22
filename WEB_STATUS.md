@@ -1,6 +1,23 @@
 # WEB_STATUS — Web Geçiş Durum Tablosu
 
-Son güncelleme: 2026-07-13 (WEB-10B2A tamamlandı)
+Son güncelleme: 2026-07-16 (Pilot v1 final 0.3.0-pilot — çift skor + çok-ajanlı YZ uzman analizi + tek-tık demo + 25 bölümlü rapor + edit/approve; CONDITIONAL_READY)
+
+## 0.3.0-pilot eklentileri (özet)
+
+| Özellik | Durum | Not |
+|---------|-------|-----|
+| Çift skor (5+100/olgunluk/tamamlanma/kıyaslama) | ✅ Tamamlandı | service+route+view; 26+15 test |
+| Çok-ajanlı YZ uzman analizi (6 ajan, 4 endpoint) | ✅ Tamamlandı | migration 009; mock offline; 62+18 test |
+| Structured output + validation/grounding/security | ✅ Tamamlandı | bilinmeyen boyut/yanlış skor reddi |
+| Kullanıcı ek talimatı + injection savunması | ✅ Tamamlandı | veri olarak taşınır; audit'e tam metin yazılmaz |
+| AI Uzman Analizi arayüzü | ✅ Tamamlandı | repo+view; 30 test; innerHTML yok |
+| Arayüzden tek-tık demo (admin endpoint + CLI) | ✅ Tamamlandı | DEMO-KPY-001; idempotent; mock; 6 test |
+| 25 bölümlü nihai rapor (schema '2.0') | ✅ Tamamlandı (backend) | create-report; eski '1.0' korunur |
+| Yeni rapor düzenleme/onay | ✅ Tamamlandı | skor/yapı/uyarı/disclaimer immutable; 4 test |
+| Masaüstü-benzeri sidebar/tabs/dashboard yenileme | ❌ Yapılmadı | yeni özellikler detay ekranına entegre |
+| 25 bölüm ayrı frontend görünümü + A4 PDF | ❌ Yapılmadı | server-side PDF kapsam dışı; print CSS yok |
+| ≥280 yeni test | ❌ Karşılanmadı | ~157 yeni test yazıldı |
+
 
 ---
 
@@ -96,6 +113,20 @@ Son güncelleme: 2026-07-13 (WEB-10B2A tamamlandı)
 | **Sentetik Smoke Fixture** | — | ✅ Tamamlandı | scripts/fixtures/anthropic-report-smoke-input.js (deep-frozen, structuredClone, PII/UUID/secret yok) | ✅ WEB-10B2A |
 | **AI Rapor Kalite Değerlendirme Motoru** | — | ✅ Tamamlandı | scripts/lib/evaluate-ai-report-quality.js (100 puan/7 bölüm, eşik 80; grounding/uydurma/garanti/insan onayı; ağsız) | ✅ WEB-10B2A |
 | **Anthropic Smoke Script (offline/live)** | — | ✅ Tamamlandı | scripts/anthropic-ai-report-smoke.js (offline=mock+ağsız, live=env eksikse güvenli çıkış; log-güvenli) | ✅ WEB-10B2A |
+| **Sağlayıcı Kapanış/Zaman Aşımı Sertleştirmesi** | — | ✅ Tamamlandı | Tek zaman aşımı (SDK timeout), maxRetries:0 (client+istek), tek çağrı; max_tokens→RESPONSE_TRUNCATED, refusal→REFUSED; ilk text bloğu | ✅ WEB-10B2B |
+| **Tek Canlı Claude Smoke** | — | ✅ Tamamlandı | Yerel anahtarla tek canlı çağrı PASS (100/100, model claude-sonnet-5); UV_HANDLE_CLOSING kapanış artefaktı bilinen sınırlama | ✅ WEB-10B2B |
+| **Test İzolasyonu (AI env sızıntısı)** | — | ✅ Tamamlandı | withoutAiCredentials() → #11/#94 testleri canlı anahtarla bile ağ çağrısı yapmaz | ✅ WEB-10B2B |
+| **AI Rapor Frontend Repository** | — | ✅ Tamamlandı | ai-report.repository.js (generate/list/getLatest/getById; CSRF merkezî; gizli alan göndermez) | ✅ WEB-10C1 |
+| **AI Rapor Görüntüleme UI** | — | ✅ Tamamlandı | assessment-ai-report.view.js (detay içine gömülü; oluşturma+onay paneli, empty/loading/error, 10 içerik bölümü, textContent/XSS-inert) | ✅ WEB-10C1 |
+| **AI Rapor Versiyon Geçmişi UI** | — | ✅ Tamamlandı | list (yeni→eski) + getById seçim + eski sürüm notu + En Güncel Sürüme Dön; aria-current | ✅ WEB-10C1 |
+| **AI Rapor Düzenleme UI** | — | ✅ Tamamlandı | review düzenleme formu (score/dimension readonly), whitelist output kaydetme (update), validation, dirty/cancel koruması, orijinal↔düzenlenmiş toggle | ✅ WEB-10C2 |
+| **AI Rapor İnsan Onayı UI** | — | ✅ Tamamlandı | admin approve confirmation dialog (role=dialog/aria-modal/Escape/odak), immutable onaylı görünüm, superseded metadata korunur | ✅ WEB-10C2 |
+| **AI Generate Uzun Timeout** | — | ✅ Tamamlandı | ApiClient per-request timeoutMs; generate 240000ms (gövdeye gitmez), diğer istekler 30000ms | ✅ WEB-10C3 |
+| **AI Rapor Görsel/Responsive CSS** | — | ✅ Tamamlandı | ai-report.css (longtext/code/actions/layout/field/dialog wrap+overflow+@media); view sınıflara bağlandı | ✅ WEB-10C3 |
+| **Pilot Demo Hazırlama (sentetik)** | — | ✅ Tamamlandı | scripts/prepare-ai-report-demo.js (DEMO-KPY-001, mock, idempotent, 3 rapor sürümü); PILOT_DEMO_GUIDE.md | ✅ WEB-10C3 |
+| **Yazdırılabilir AI Rapor + PDF** | — | ✅ Tamamlandı | assessment-ai-report-print.view.js (#app'e ayrı print route; KPY Intelligence A4 belge; firma/skor/boyut/10 bölüm/onay durumu) + ai-report-print.css (@page A4, nav/button gizle, break-inside) + Yazdır/PDF butonu | ✅ WEB-10D1 |
+| **Pilot Readiness Check** | — | ✅ Tamamlandı | scripts/pilot-readiness-check.js (salt-okur; node/env/db/migration/seed/demo/frontend/print; secret yazmaz; READY/CONDITIONAL/NOT_READY) | ✅ WEB-10D2 |
+| **Pilot v1 Teslim Paketi** | — | ✅ Tamamlandı | docs/pilot-v1/ (overview/setup/demo/security/limitations/acceptance/manual-qa) + PILOT_VERSION.json; secret/güvenlik taraması temiz | ✅ WEB-10D2 |
 | **Trust Proxy / Cookie Güvenliği** | — | ✅ Tamamlandı | TRUST_PROXY env, prod secure cookie | ✅ WEB-07A |
 | **Auth Endpoints** | — | ✅ Tamamlandı | Yeni (7 endpoint) | — |
 | **requireAuth** | — | ✅ Tamamlandı | Yeni (DB re-validation) | — |
@@ -160,6 +191,12 @@ Son güncelleme: 2026-07-13 (WEB-10B2A tamamlandı)
 | Web (WEB-10A4) | 1611/1611 ✅ | 1501 + 110 (ai-report-service 70 + ai-report-api 40); generate/versiyon/lock/supersede/failed + 6 endpoint + CSRF + audit; public seed değişmedi → tamamen yeşil |
 | Web (WEB-10B1) | 1712/1712 ✅ | 1611 + 101 (anthropic-schema 19 + kpy-report-prompt 40 + anthropic-provider 35 + ai-report-service anthropic entegrasyonu 7); Anthropic SDK v0.111.0; ağsız (createClient DI); mock/public seed/public şema değişmedi → tamamen yeşil |
 | Web (WEB-10B2A) | 1787/1787 ✅ | 1712 + 75 (ai-report-quality-evaluator 41 + anthropic-smoke-support 34); sentetik fixture + offline kalite motoru (100/7 bölüm, eşik 80) + offline/live smoke; CANLI ÇAĞRI YOK, mock ağsız; public seed/DB değişmedi → tamamen yeşil |
+| Web (WEB-10B2B) | 1797/1797 ✅ | 1787 + 10 (anthropic-provider 35→45: tek-timeout/maxRetries:0/tek-çağrı/geç-resolve/RESPONSE_TRUNCATED/ilk-text/log güvenliği) + #11/#94 withoutAiCredentials izolasyonu; **tek canlı Claude smoke PASS (100/100, model claude-sonnet-5)**; UV_HANDLE_CLOSING yalnız süreç kapanış artefaktı (üretim/doğrulama etkilenmez); public seed/DB değişmedi → tamamen yeşil |
+| Web (WEB-10C1) | 1887/1887 ✅ | 1797 + 90 (ai-report web repository 16 + assessment-ai-report view 74); AI rapor oluşturma/görüntüleme/versiyon geçmişi UI; mock ApiClient/mock DOM, canlı çağrı/DB yok; assessment-detail guard'lı entegrasyon mevcut testleri bozmadı → tamamen yeşil |
+| Web (WEB-10C2) | 1999/1999 ✅ | 1887 + 112 (ai-report repository +10 update/approve + assessment-ai-report-edit-approve view 102); AI rapor düzenleme + insan onayı UI; whitelist output/immutable onay/superseded/dialog a11y; mock ApiClient/mock DOM, canlı çağrı/DB yok → tamamen yeşil |
+| Web (WEB-10C3) | 2076/2076 ✅ | 1999 + 77 (generate-timeout 14 + browser-qa 50 + demo-preparation 13 DB-gated); generate uzun timeout + görsel/responsive CSS + durum/rol matrisi + sentetik pilot demo; mock/izole şema, canlı çağrı yok → tamamen yeşil |
+| Web (WEB-10D1) | 2179/2179 ✅ | 2076 + 103 (print view+route 87 + print CSS 16); yazdırılabilir AI rapor (ayrı print route, A4 print CSS, window.print mock) + Yazdır/PDF butonu; mock DOM/repo, canlı çağrı/DB yok → tamamen yeşil |
+| Web (WEB-10D2) | 2250/2250 ✅ | 2179 + 71 (pilot-readiness 21 + pilot-delivery 25 + pilot-final-security 25); pilot readiness scripti + teslim paketi + secret/güvenlik taraması (temiz); DB'siz mock, canlı çağrı yok; pilot CONDITIONAL_READY → tamamen yeşil |
 
 ---
 

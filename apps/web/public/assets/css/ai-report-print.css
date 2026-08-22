@@ -1,0 +1,120 @@
+/* ============================================================================
+   AI Kurumsal Performans Raporu — yazdırılabilir görünüm (WEB-10D1)
+   Ekran: ortalanmış beyaz belge önizleme. Print: temiz A4, teknik UI gizli.
+   Yeni renk sistemi tanımlanmaz; mevcut değişkenler kullanılır.
+   ============================================================================ */
+
+.ai-print-root { max-width: 900px; margin: 0 auto; padding: 16px; }
+
+.ai-print-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
+.ai-print-body { background: transparent; }
+
+.ai-print-doc {
+  background: #fff;
+  color: #111;
+  border: 1px solid var(--gray-200, #e5e7eb);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+  border-radius: 6px;
+  padding: 32px;
+  box-sizing: border-box;
+}
+
+.ai-print-loading { font-size: 14px; color: var(--gray-500, #6b7280); padding: 24px 0; }
+
+.ai-print-header { border-bottom: 2px solid var(--navy, #1e293b); padding-bottom: 14px; margin-bottom: 16px; }
+.ai-print-brand { font-size: 24px; font-weight: 800; margin: 0; color: var(--navy, #1e293b); letter-spacing: 0.02em; }
+.ai-print-subtitle { font-size: 14px; color: var(--gray-600, #4b5563); margin: 4px 0 12px; }
+
+.ai-print-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; }
+.ai-print-meta-item { display: flex; flex-direction: column; }
+.ai-print-meta-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gray-400, #9ca3af); font-weight: 700; }
+.ai-print-meta-value { font-size: 13px; color: #111; font-weight: 500; }
+
+.ai-print-notice { margin: 12px 0 18px; padding: 10px 14px; border-radius: 6px; border: 1px solid var(--gray-300, #d1d5db); }
+.ai-print-notice-review { background: #fffbeb; border-color: #f59e0b; }
+.ai-print-notice-approved { background: #ecfdf5; border-color: #10b981; }
+.ai-print-notice-superseded { background: #f3f4f6; border-color: #9ca3af; }
+
+.ai-print-section { margin-top: 18px; }
+.ai-print-h2 { font-size: 16px; color: var(--navy, #1e293b); margin: 0 0 8px; border-bottom: 1px solid var(--gray-200, #e5e7eb); padding-bottom: 4px; }
+
+.ai-print-summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.ai-print-summary-item { display: flex; flex-direction: column; }
+.ai-print-summary-value { font-size: 18px; font-weight: 700; color: var(--navy, #1e293b); }
+.ai-print-note { font-size: 11px; color: var(--gray-500, #6b7280); margin: 6px 0 0; }
+
+.ai-print-table-wrap { overflow-x: auto; }
+.ai-print-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ai-print-caption { text-align: left; font-size: 12px; color: var(--gray-500, #6b7280); margin-bottom: 6px; }
+.ai-print-table th, .ai-print-table td { border: 1px solid var(--gray-200, #e5e7eb); padding: 6px 8px; text-align: left; vertical-align: top; }
+.ai-print-table th { background: var(--gray-50, #f8fafc); font-weight: 700; }
+
+.ai-print-card { border: 1px solid var(--gray-200, #e5e7eb); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; }
+.ai-print-card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+.ai-print-card-head strong { font-size: 14px; color: #111; }
+.ai-print-card p { font-size: 13px; color: var(--gray-700, #374151); margin: 6px 0 0; }
+
+.ai-print-list { margin: 0; padding-left: 20px; font-size: 14px; color: var(--gray-700, #374151); }
+.ai-print-list li { margin-bottom: 4px; }
+
+.ai-print-warning { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 6px; font-size: 13px; }
+.ai-print-code { font-weight: 700; color: var(--gray-600, #4b5563); }
+.ai-print-disclaimer { font-style: italic; }
+
+.ai-print-footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--gray-200, #e5e7eb); display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; color: var(--gray-500, #6b7280); }
+.ai-print-backlink { display: inline-block; margin-top: 10px; font-size: 13px; }
+
+/* Uzun serbest metin / kod: yatay taşma yok. */
+.ai-print-longtext { overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
+
+/* ── Yazdırma ── */
+@media print {
+  @page { size: A4; margin: 16mm 14mm; }
+
+  html, body { background: #fff !important; }
+
+  /* SPA kabuğu / navigasyon / teknik UI ve print toolbar tamamen gizli. */
+  .app-shell, .app-sidebar, .app-header, .app-nav, .app-footer, .nav-link,
+  .ai-print-toolbar, .ai-report-actions, #ai-report-generate-area,
+  button, .btn, form, .form-input, .form-select, textarea, select, input,
+  [role="dialog"], .ai-print-backlink, #ai-report-print-retry {
+    display: none !important;
+  }
+
+  .ai-print-root { max-width: none; margin: 0; padding: 0; }
+  .ai-print-doc { border: 0; box-shadow: none; border-radius: 0; padding: 0; color: #000; }
+
+  /* Metin siyah/okunabilir; arka plan rengine bağlı anlam oluşturmaz (kenarlık + metin). */
+  .ai-print-notice { border: 1px solid #333 !important; background: transparent !important; }
+  .ai-print-h2 { color: #000; }
+  .ai-print-brand, .ai-print-summary-value { color: #000; }
+
+  /* Sayfa bölünmesi güvenliği. */
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  .ai-print-card, .ai-print-warning, .ai-print-summary-item, .ai-print-meta-item { break-inside: avoid; page-break-inside: avoid; }
+  .ai-print-h2 { break-after: avoid; page-break-after: avoid; }
+  .ai-print-section { break-inside: auto; }
+  .ai-print-longtext { overflow-wrap: anywhere; word-break: break-word; }
+
+  /* Sabit-genişlik taşma yok. */
+  .ai-print-doc, .ai-print-table, .ai-print-table-wrap { width: 100%; overflow: visible; }
+}
+
+/* ── Ekran önizleme responsive ── */
+@media screen and (max-width: 768px) {
+  .ai-print-root { padding: 8px; }
+  .ai-print-doc { padding: 16px; }
+  .ai-print-meta { grid-template-columns: 1fr 1fr; }
+}
+@media screen and (max-width: 420px) {
+  .ai-print-meta, .ai-print-summary-grid { grid-template-columns: 1fr; }
+  .ai-print-toolbar { justify-content: stretch; }
+}

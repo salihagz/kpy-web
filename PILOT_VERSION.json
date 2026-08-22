@@ -1,0 +1,13 @@
+{
+  "product": "KPY Intelligence",
+  "version": "0.3.0-pilot",
+  "stage": "pilot-v1",
+  "schemaVersion": 9,
+  "aiReportSchemaVersion": "1.0",
+  "expertReportSchemaVersion": "2.0",
+  "expertAnalysisSchemaVersion": "1.0",
+  "promptVersion": "kpy-report-v1",
+  "expertPromptVersion": "kpy-expert-v1",
+  "supportedProviders": ["mock", "anthropic"],
+  "generatedAt": "2026-07-16T00:00:00Z"
+}

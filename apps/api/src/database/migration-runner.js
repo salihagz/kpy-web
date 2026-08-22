@@ -128,11 +128,21 @@ async function runMigrations({ pool, migrationsDir } = {}) {
     let lockAcquired = false;
 
     try {
-      const lockRes = await lockClient.query(
-        'SELECT pg_try_advisory_lock($1)',
-        [MIGRATION_LOCK_KEY]
-      );
-      lockAcquired = lockRes.rows[0].pg_try_advisory_lock;
+      // Wait (with bounded backoff) for the global migration lock instead of
+      // failing immediately: a concurrent migration should be allowed to finish
+      // first rather than causing a hard error. This also removes a false
+      // failure when multiple isolated-schema migrations run at once (tests).
+      const LOCK_MAX_ATTEMPTS = 120;   // ~60s total
+      const LOCK_RETRY_MS = 500;
+      for (let attempt = 0; attempt < LOCK_MAX_ATTEMPTS; attempt++) {
+        const lockRes = await lockClient.query(
+          'SELECT pg_try_advisory_lock($1)',
+          [MIGRATION_LOCK_KEY]
+        );
+        lockAcquired = lockRes.rows[0].pg_try_advisory_lock;
+        if (lockAcquired) break;
+        await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
+      }
 
       if (!lockAcquired) {
         throw new Error('[migrate] Another migration process is already running (advisory lock held).');

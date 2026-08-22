@@ -63,8 +63,14 @@
   function request(path, options, _isRetry) {
     options = options || {};
     var method = options.method || 'GET';
+    // Per-request timeout (opsiyonel). Belirtilmezse global varsayılan korunur.
+    // Yalnız çağıran açıkça uzun bir işlem (ör. AI rapor üretimi) için artırabilir.
+    // timeoutMs istek gövdesine/başlığına KONMAZ; yalnız istemci tarafı iptal süresidir.
+    var timeoutMs = (typeof options.timeoutMs === 'number' && isFinite(options.timeoutMs) && options.timeoutMs > 0)
+      ? options.timeoutMs
+      : TIMEOUT_MS;
     var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
+    var timer = setTimeout(function () { controller.abort(); }, timeoutMs);
 
     var headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
     // Unsafe method'lara bellekteki CSRF token'ı ekle (varsa).

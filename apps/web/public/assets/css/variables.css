@@ -1,63 +1,155 @@
+/* ============================================================
+   KPY Intelligence — Tasarım Sistemi (T-ERA)
+   Marka: teal-yeşil (#00a19a) + T-ERA mavi (#0f5091)
+   Değişken isimleri geriye dönük uyumluluk için korunmuştur;
+   yalnızca değerler T-ERA paletine güncellenmiştir.
+   ============================================================ */
 :root {
-  --navy: #0d2260;
-  --navy-dark: #091847;
-  --navy-light: #1a3a8f;
-  --teal: #00b4c8;
-  --teal-dark: #0097a8;
-  --teal-light: #33c5d5;
+  /* ── Marka ── */
+  --navy: #0f5091;         /* T-ERA mavi — birincil yapısal */
+  --navy-dark: #0a3a6b;    /* derin mavi — sidebar/hero */
+  --navy-light: #1568b0;   /* açık mavi — hover/vurgu */
+  --teal: #00a19a;         /* T-ERA teal-yeşil — vurgu */
+  --teal-dark: #007e78;
+  --teal-light: #33b8b1;
+
+  /* ── Nötrler (mavi-gri bias, seçilmiş) ── */
   --white: #ffffff;
-  --gray-50: #f8fafc;
-  --gray-100: #f1f5f9;
-  --gray-200: #e2e8f0;
-  --gray-300: #cbd5e1;
-  --gray-400: #94a3b8;
-  --gray-500: #64748b;
-  --gray-600: #475569;
-  --gray-700: #334155;
-  --gray-800: #1e293b;
-  --gray-900: #0f172a;
-  --green: #10b981;
-  --green-light: #d1fae5;
-  --yellow: #f59e0b;
-  --yellow-light: #fef3c7;
-  --red: #ef4444;
-  --red-light: #fee2e2;
-  --orange: #f97316;
-  --orange-light: #ffedd5;
-  --purple: #8b5cf6;
-  --purple-light: #ede9fe;
-  --blue: #3b82f6;
-  --blue-light: #dbeafe;
+  --gray-50:  #f4f8fc;
+  --gray-100: #eef2f7;
+  --gray-200: #dfe8f1;
+  --gray-300: #ccdae7;
+  --gray-400: #8ba0b3;
+  --gray-500: #5a7085;
+  --gray-600: #33506a;
+  --gray-700: #1e3346;
+  --gray-800: #0d2135;
+  --gray-900: #081724;
 
-  --sidebar-width: 260px;
-  --header-height: 60px;
-  --border-radius: 8px;
-  --border-radius-lg: 12px;
-  --shadow-sm: 0 1px 3px rgba(0,0,0,.10);
-  --shadow: 0 4px 12px rgba(0,0,0,.12);
-  --shadow-lg: 0 8px 24px rgba(0,0,0,.15);
-  --transition: 0.2s ease;
-  --font-main: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'Courier New', monospace;
-  --font-size-xs: 11px;
+  /* ── Durum renkleri ── */
+  --green: #17b26a;  --green-light: #dcf5e9;
+  --yellow: #f5a524; --yellow-light: #fdf1dc;
+  --red: #f04438;    --red-light: #fde4e2;
+  --orange: #f97316; --orange-light: #ffedd5;
+  --purple: #7a5af8; --purple-light: #ede9fe;
+  --blue: #1568b0;   --blue-light: #dbeafe;
+
+  /* ── Yüzeyler (tema-duyarlı köprü) ── */
+  --surface: var(--white);
+  --surface-2: var(--gray-50);
+  --surface-3: var(--gray-100);
+  --ground: var(--gray-100);
+  --ink: var(--gray-800);
+  --ink-2: var(--gray-600);
+  --muted: var(--gray-500);
+  --faint: var(--gray-400);
+  --line: var(--gray-200);
+  --line-2: var(--gray-300);
+
+  /* ── Sidebar (her iki temada derin mavi — marka) ── */
+  --sidebar: #0a2f56;
+  --sidebar-2: #0e4272;
+  --sidebar-ink: #bcd0e4;
+  --sidebar-faint: #6885a3;
+
+  /* ── Ölçü / şekil ── */
+  --sidebar-width: 264px;
+  --header-height: 64px;
+  --border-radius-sm: 9px;
+  --border-radius: 11px;
+  --border-radius-lg: 16px;
+
+  --shadow-sm: 0 1px 2px rgba(13,33,53,.06), 0 1px 3px rgba(13,33,53,.05);
+  --shadow: 0 4px 16px -4px rgba(13,33,53,.12), 0 2px 6px -2px rgba(13,33,53,.06);
+  --shadow-lg: 0 20px 48px -12px rgba(13,33,53,.22);
+  --transition: .18s cubic-bezier(.4,0,.2,1);
+
+  /* ── Tipografi ── */
+  --font-display: 'Sora', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-main: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
+  --font-size-xs: 11.5px;
   --font-size-sm: 13px;
-  --font-size-base: 15px;
-  --font-size-md: 17px;
-  --font-size-lg: 20px;
-  --font-size-xl: 24px;
-  --font-size-2xl: 30px;
-  --font-size-3xl: 38px;
+  --font-size-base: 14.5px;
+  --font-size-md: 16px;
+  --font-size-lg: 19px;
+  --font-size-xl: 23px;
+  --font-size-2xl: 28px;
+  --font-size-3xl: 34px;
 
+  /* ── T-ERA alias'ları (korunur) ── */
   --tera-navy:           var(--navy);
   --tera-navy-dark:      var(--navy-dark);
   --tera-turquoise:      var(--teal);
   --tera-turquoise-dark: var(--teal-dark);
-  --tera-bg:             var(--gray-100);
-  --tera-surface:        var(--white);
-  --tera-text:           var(--gray-800);
-  --tera-muted:          var(--gray-500);
-  --tera-border:         var(--gray-200);
+  --tera-bg:             var(--ground);
+  --tera-surface:        var(--surface);
+  --tera-text:           var(--ink);
+  --tera-muted:          var(--muted);
+  --tera-border:         var(--line);
   --tera-success:        var(--green);
   --tera-warning:        var(--yellow);
   --tera-danger:         var(--red);
+}
+
+/* ── Koyu tema (OS tercihi) ── */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --navy: #3a90d4; --navy-dark: #0c2f52; --navy-light: #5aa7e0;
+    --teal: #25bdb4; --teal-dark: #00a19a; --teal-light: #4fd0c8;
+
+    --white: #ffffff; --surface: #0e1c2c;
+    --gray-50:  #122334;
+    --gray-100: #0b1826;
+    --gray-200: #1c3047;
+    --gray-300: #264056;
+    --gray-400: #6a8298;
+    --gray-500: #8ea6bd;
+    --gray-600: #b4c6d8;
+    --gray-700: #cbdbec;
+    --gray-800: #eef4fb;
+    --gray-900: #ffffff;
+
+    --green-light:#0e2c1f; --yellow-light:#382a0f; --red-light:#341715;
+    --orange-light:#3a230d; --purple-light:#1c1740; --blue-light:#0d2a44;
+
+    --ground: #071320;
+    --surface-3: #183048;
+
+    --sidebar: #061627; --sidebar-2: #0a2c4e; --sidebar-ink: #b3c7db; --sidebar-faint: #5a768f;
+
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.4);
+    --shadow: 0 6px 20px -6px rgba(0,0,0,.5);
+    --shadow-lg: 0 24px 60px -16px rgba(0,0,0,.65);
+  }
+}
+
+/* ── Koyu tema (açık seçim) ── */
+:root[data-theme="dark"] {
+  --navy: #3a90d4; --navy-dark: #0c2f52; --navy-light: #5aa7e0;
+  --teal: #25bdb4; --teal-dark: #00a19a; --teal-light: #4fd0c8;
+
+  --white: #ffffff; --surface: #0e1c2c;
+  --gray-50:  #122334;
+  --gray-100: #0b1826;
+  --gray-200: #1c3047;
+  --gray-300: #264056;
+  --gray-400: #6a8298;
+  --gray-500: #8ea6bd;
+  --gray-600: #b4c6d8;
+  --gray-700: #cbdbec;
+  --gray-800: #eef4fb;
+  --gray-900: #ffffff;
+
+  --green-light:#0e2c1f; --yellow-light:#382a0f; --red-light:#341715;
+  --orange-light:#3a230d; --purple-light:#1c1740; --blue-light:#0d2a44;
+
+  --ground: #071320;
+  --surface-3: #183048;
+
+  --sidebar: #061627; --sidebar-2: #0a2c4e; --sidebar-ink: #b3c7db; --sidebar-faint: #5a768f;
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.4);
+  --shadow: 0 6px 20px -6px rgba(0,0,0,.5);
+  --shadow-lg: 0 24px 60px -16px rgba(0,0,0,.65);
 }

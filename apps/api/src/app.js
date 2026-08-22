@@ -68,6 +68,7 @@ function createApp(pool, options = {}) {
         [
           '/api/v1/users', '/api/v1/companies', '/api/v1/visits', '/api/v1/assessments',
           '/api/v1/assessment-templates', '/api/v1/assessment-dimensions', '/api/v1/assessment-criteria',
+          '/api/v1/admin',
         ],
         rl.mutation,
       );
@@ -130,6 +131,10 @@ function createApp(pool, options = {}) {
 
   if (options.assessmentCriteriaRouter) {
     app.use('/api/v1/assessment-criteria', options.assessmentCriteriaRouter);
+  }
+
+  if (options.adminRouter) {
+    app.use('/api/v1/admin', options.adminRouter);
   }
 
   // 7. Test-only extra routes (injected in integration tests)
