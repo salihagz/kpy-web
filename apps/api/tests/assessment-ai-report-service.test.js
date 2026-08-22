@@ -1138,6 +1138,51 @@ test('76. (anthropic) Audit provider=anthropic metadata içerir', { skip: SKIP_N
   });
 });
 
+// name:'anthropic', grounding DIŞI çıktı üreten stand-in: yanlış skor + bilinmeyen kod +
+// yanlış güçlü/gelişim sınıflaması. Enforcement bunları kaynaktan düzeltmeli/elemeli.
+function anthropicOffGroundingFactory() {
+  return () => ({
+    name: 'anthropic',
+    modelName: 'claude-test-model',
+    async generateStructuredReport(input) {
+      const out = buildMockReport(input);
+      const sBase = out.strengths[0] || { title: 'x', evidence: 'y' };
+      out.strengths = [
+        Object.assign({}, sBase, { dimensionCode: 'A', score: 999 }), // yanlış skor → 100'e düzeltilir
+        Object.assign({}, sBase, { dimensionCode: 'Z', score: 100 }), // bilinmeyen kod → elenir
+        Object.assign({}, sBase, { dimensionCode: 'B', score: 25 }),  // 25<40 → güçlü olamaz, elenir
+      ];
+      const dBase = out.developmentAreas[0] || { title: 'x', evidence: 'y' };
+      out.developmentAreas = [
+        Object.assign({}, dBase, { dimensionCode: 'B', score: 5 }),   // yanlış skor → 25'e düzeltilir
+        Object.assign({}, dBase, { dimensionCode: 'A', score: 100 }), // A güçlü + ≥80 → elenir
+        Object.assign({}, dBase, { dimensionCode: 'Q', score: 10 }),  // bilinmeyen → elenir
+      ];
+      if (out.priorityActions && out.priorityActions[0]) {
+        out.priorityActions[0].relatedDimensionCodes = ['A', 'X'];    // X bilinmeyen → filtrelenir
+      }
+      return out;
+    },
+  });
+}
+
+test('77b. (anthropic) Grounding dışı skor/kod çıktısı kaynaktan enforce edilip başarıyla üretilir', { skip: SKIP_NO_DB }, async () => {
+  await withTestSchema(async ({ pool }) => {
+    const actor = await seedUser(pool);
+    const { assessmentId } = await setupScored(pool, actor); // A=100, B=25
+    const report = await generateOk(pool, actor, assessmentId, { provider: 'anthropic', createProvider: anthropicOffGroundingFactory() });
+    const s = report.output.strengths;
+    assert.equal(s.length, 1, 'yalnız geçerli güçlü yön kalmalı');
+    assert.equal(s[0].dimensionCode, 'A');
+    assert.equal(s[0].score, 100, 'skor kaynaktan enjekte edilmeli');
+    const d = report.output.developmentAreas;
+    assert.equal(d.length, 1, 'yalnız geçerli gelişim alanı kalmalı');
+    assert.equal(d[0].dimensionCode, 'B');
+    assert.equal(d[0].score, 25, 'skor kaynaktan enjekte edilmeli');
+    assert.deepEqual(report.output.priorityActions[0].relatedDimensionCodes, ['A'], 'bilinmeyen ilişki kodu filtrelenmeli');
+  });
+});
+
 test('77. (anthropic) Snapshot response ve public seed korunur', { skip: SKIP_NO_DB }, async () => {
   await withTestSchema(async ({ pool }) => {
     const actor = await seedUser(pool);

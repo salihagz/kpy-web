@@ -187,6 +187,32 @@ function buildValidationContext(inputSnapshot) {
   return { dimensionCodes, dimensionScores, inputSnapshot: snap };
 }
 
+// Canlı sağlayıcı çıktısındaki grounding'e tabi sayısal alanları KAYNAK veriden enforce eder:
+// strengths/developmentAreas skorları context'ten enjekte edilir, kaynak skoru olmayan/uygun
+// olmayan (güçlü<40, gelişim≥80) veya bilinmeyen kod içeren öğeler elenir; bir boyut hem güçlü
+// hem gelişim olamaz; priorityActions ilişkili kodları bilinenlere filtrelenir. Böylece LLM
+// skoru birebir üretemese bile downstream grounding daima geçer (rakamlar gerçek veriden gelir).
+const REPORT_STRENGTH_MIN = 40;   // ai-report-validation ile senkron
+const REPORT_DEVELOPMENT_MAX = 80;
+function _enforceReportGrounding(raw, context) {
+  if (!raw || typeof raw !== 'object') return raw;
+  const scores = (context && context.dimensionScores) || {};
+  const codes = new Set(Array.isArray(context && context.dimensionCodes) ? context.dimensionCodes : []);
+  const has = (c) => Object.prototype.hasOwnProperty.call(scores, c) && Number.isFinite(scores[c]);
+  const strengthCodes = new Set();
+  const strengths = (Array.isArray(raw.strengths) ? raw.strengths : [])
+    .filter((it) => it && has(it.dimensionCode) && scores[it.dimensionCode] >= REPORT_STRENGTH_MIN)
+    .map((it) => { strengthCodes.add(it.dimensionCode); return Object.assign({}, it, { score: scores[it.dimensionCode] }); });
+  const developmentAreas = (Array.isArray(raw.developmentAreas) ? raw.developmentAreas : [])
+    .filter((it) => it && has(it.dimensionCode) && scores[it.dimensionCode] < REPORT_DEVELOPMENT_MAX && !strengthCodes.has(it.dimensionCode))
+    .map((it) => Object.assign({}, it, { score: scores[it.dimensionCode] }));
+  const priorityActions = (Array.isArray(raw.priorityActions) ? raw.priorityActions : [])
+    .map((a) => (a && Array.isArray(a.relatedDimensionCodes)
+      ? Object.assign({}, a, { relatedDimensionCodes: a.relatedDimensionCodes.filter((c) => codes.has(c)) })
+      : a));
+  return Object.assign({}, raw, { strengths, developmentAreas, priorityActions });
+}
+
 // buildReportInput domain hatalarını HTTP sonucuna çevirir (üretim ÖNKOŞULU aşaması;
 // henüz kayıt oluşturulmadığı için 'failed' rapor YAZILMAZ).
 function _mapSnapshotError(e) {
@@ -460,7 +486,8 @@ async function generateReport(assessmentId, actor, options = {}) {
   let cleanOutput;
   try {
     const raw = await providerObj.generateStructuredReport(inputSnapshot, { promptVersion });
-    cleanOutput = sanitizeReportOutput(raw, context); // sanitize + validate (+ grounding)
+    const grounded = _enforceReportGrounding(raw, context); // sayısal alanları kaynaktan enforce et
+    cleanOutput = sanitizeReportOutput(grounded, context); // sanitize + validate (+ grounding)
   } catch (err) {
     await _markFailed(pool, { reportId, assessmentId, actor, provider: providerObj.name, version, err });
     return {
