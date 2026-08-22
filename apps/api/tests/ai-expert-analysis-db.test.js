@@ -68,14 +68,19 @@ async function setupScored(pool, actor, { highScore = 4, lowDims = {} } = {}) {
   const assessmentId = created.id;
 
   const crit = await pool.query(
-    `SELECT c.id, c.min_score, c.max_score, d.dimension_code
+    `SELECT c.id, c.min_score, c.max_score, c.score_type, d.dimension_code
        FROM assessment_criteria c JOIN assessment_dimensions d ON d.id = c.dimension_id
       WHERE d.template_id = $1 AND c.is_active = true`,
     [templateId]
   );
   for (const c of crit.rows) {
-    const raw = lowDims[c.dimension_code] != null ? lowDims[c.dimension_code] : highScore;
-    await upsertScore(assessmentId, { criterionId: c.id, numericScore: raw }, actor, pool);
+    if (c.score_type === 'boolean') {
+      const low = lowDims[c.dimension_code] != null && lowDims[c.dimension_code] <= 2;
+      await upsertScore(assessmentId, { criterionId: c.id, booleanValue: !low }, actor, pool);
+    } else if (c.score_type !== 'text') {
+      const raw = lowDims[c.dimension_code] != null ? lowDims[c.dimension_code] : highScore;
+      await upsertScore(assessmentId, { criterionId: c.id, numericScore: raw }, actor, pool);
+    }
   }
   const calc = await calculateAssessmentSummary(assessmentId, actor, pool);
   assert.ok(calc.ok, JSON.stringify(calc));
@@ -84,7 +89,7 @@ async function setupScored(pool, actor, { highScore = 4, lowDims = {} } = {}) {
 
 async function answerProblemQ2(pool, actor, assessmentId, dimensionCode) {
   const list = await oeSvc.listQuestionsAndAnswers(assessmentId, actor, { pool });
-  const q2 = list.questions.find((q) => q.dimensionCode === dimensionCode && /_Q2$/i.test(q.questionCode || ''));
+  const q2 = list.questions.find((q) => q.dimensionCode === dimensionCode && /\.2$/.test(q.questionCode || ''));
   assert.ok(q2, `Q2 for ${dimensionCode} not found`);
   await oeSvc.saveAnswers(assessmentId, { answers: [{ questionId: q2.id, answerText: 'Bu boyutta ciddi bir süreç ve sahiplik sorunu yaşanmaktadır; kök neden koordinasyon eksikliğidir.' }] }, actor, { pool });
 }
@@ -117,11 +122,11 @@ describe('expert analysis — DB', () => {
   test('3. output grounded to real dimension scores', { skip: SKIP_NO_DB }, async () => {
     await withTestSchema(async ({ pool }) => {
       const actor = await seedUser(pool, 'admin');
-      const { assessmentId } = await setupScored(pool, actor, { highScore: 5, lowDims: { H: 1 } });
+      const { assessmentId } = await setupScored(pool, actor, { highScore: 5, lowDims: { '5': 1 } });
       const res = await expertSvc.generateExpertAnalysis(assessmentId, { analysisType: 'detailed_performance' }, actor, { pool });
       assert.ok(res.ok);
-      // H scored lowest → appears as development area, never strength.
-      assert.ok(!res.run.output.strengths.some((s) => s.dimensionCode === 'H'));
+      // boyut 5 en düşük skorlu → appears as development area, never strength.
+      assert.ok(!res.run.output.strengths.some((s) => s.dimensionCode === '5'));
     });
   });
 
@@ -129,10 +134,10 @@ describe('expert analysis — DB', () => {
     await withTestSchema(async ({ pool }) => {
       const actor = await seedUser(pool, 'admin');
       const { assessmentId } = await setupScored(pool, actor, { highScore: 5 });
-      await answerProblemQ2(pool, actor, assessmentId, 'A'); // A is high-scored
+      await answerProblemQ2(pool, actor, assessmentId, '1'); // boyut 1 yüksek skorlu
       const res = await expertSvc.generateExpertAnalysis(assessmentId, { analysisType: 'root_cause' }, actor, { pool });
       assert.ok(res.ok);
-      assert.ok(res.run.output.contradictions.some((c) => c.dimensionCode === 'A'), 'A contradiction expected');
+      assert.ok(res.run.output.contradictions.some((c) => c.dimensionCode === '1'), 'boyut 1 çelişkisi beklenir');
     });
   });
 

@@ -97,17 +97,21 @@ async function seedCompany(pool, actorId) {
 
 // ── Data modülü birim kontrolleri (DB'siz) ────────────────────────────────────
 
-test('1. Seed veri modülü 8 boyut + 40 kriter içerir', () => {
-  assert.equal(DATA.dimensions.length, 8);
-  assert.equal(DATA.criteria.length, 40);
+test('1. Seed veri modülü 6 boyut + 30 skorlu kriter içerir', () => {
+  assert.equal(DATA.dimensions.length, 6);
+  assert.equal(DATA.criteria.length, 30);
   assert.equal(DATA.template.template_code, 'KPY_DEFAULT');
-  assert.equal(DATA.template.version, 1);
+  assert.equal(DATA.template.version, 2);
 });
 
-test('2. Her boyutta tam 5 kriter var', () => {
+test('2. Kriter dağılımı benchmarking modeline uygundur ([0,3,6,6,7,8])', () => {
   const counts = {};
+  DATA.dimensions.forEach((d) => { counts[d.dimension_code] = 0; });
   DATA.criteria.forEach((c) => { counts[c.dimension_code] = (counts[c.dimension_code] || 0) + 1; });
-  assert.deepEqual(Object.values(counts).sort(), [5, 5, 5, 5, 5, 5, 5, 5]);
+  assert.deepEqual(Object.values(counts).sort((a, b) => a - b), [0, 3, 6, 6, 7, 8]);
+  // 2 boolean kriter (360° + dijital sistem), kalanı ölçek.
+  assert.equal(DATA.criteria.filter((c) => c.score_type === 'boolean').length, 2);
+  assert.equal(DATA.criteria.filter((c) => c.score_type === 'scale').length, 28);
 });
 
 // ── Seed davranışı (DB) ───────────────────────────────────────────────────────
@@ -116,15 +120,15 @@ test('3. Seed çalışır ve template + boyut + kriter oluşturur', { skip: SKIP
   await withTestSchema(async ({ pool }) => {
     const res = await seedKpyDefaultTemplate(pool);
     assert.equal(res.inserted.template, 1);
-    assert.equal(res.inserted.dimensions, 8);
-    assert.equal(res.inserted.criteria, 40);
+    assert.equal(res.inserted.dimensions, 6);
+    assert.equal(res.inserted.criteria, 30);
 
     const t = await pool.query('SELECT COUNT(*) c FROM assessment_templates');
     const d = await pool.query('SELECT COUNT(*) c FROM assessment_dimensions');
     const c = await pool.query('SELECT COUNT(*) c FROM assessment_criteria');
     assert.equal(t.rows[0].c, '1');
-    assert.equal(d.rows[0].c, '8');
-    assert.equal(c.rows[0].c, '40');
+    assert.equal(d.rows[0].c, '6');
+    assert.equal(c.rows[0].c, '30');
   });
 });
 
@@ -140,7 +144,7 @@ test('4. İkinci seed duplicate üretmez (idempotent)', { skip: SKIP_NO_DB }, as
     const t = await pool.query('SELECT COUNT(*) c FROM assessment_templates');
     const c = await pool.query('SELECT COUNT(*) c FROM assessment_criteria');
     assert.equal(t.rows[0].c, '1');
-    assert.equal(c.rows[0].c, '40');
+    assert.equal(c.rows[0].c, '30');
   });
 });
 
@@ -156,8 +160,8 @@ test('6. Eksik boyut/kriter varsa tamamlar, mevcut is_active toggle ezilmez', { 
   await withTestSchema(async ({ pool }) => {
     await seedKpyDefaultTemplate(pool);
     // Bir boyutu ve bir kriteri sil, bir boyutu pasifleştir.
-    await pool.query(`DELETE FROM assessment_criteria WHERE criterion_code = 'H5'`);
-    await pool.query(`UPDATE assessment_dimensions SET is_active = false WHERE dimension_code = 'A'`);
+    await pool.query(`DELETE FROM assessment_criteria WHERE criterion_code = '5.3'`);
+    await pool.query(`UPDATE assessment_dimensions SET is_active = false WHERE dimension_code = '1'`);
 
     const res = await seedKpyDefaultTemplate(pool);
     // Silinen kriter geri eklenir; boyut sayısı değişmez.
@@ -165,11 +169,11 @@ test('6. Eksik boyut/kriter varsa tamamlar, mevcut is_active toggle ezilmez', { 
     assert.equal(res.inserted.dimensions, 0);
 
     // Admin'in pasifleştirdiği boyut EZİLMEDEN kalır.
-    const a = await pool.query(`SELECT is_active FROM assessment_dimensions WHERE dimension_code = 'A'`);
+    const a = await pool.query(`SELECT is_active FROM assessment_dimensions WHERE dimension_code = '1'`);
     assert.equal(a.rows[0].is_active, false);
 
     const c = await pool.query('SELECT COUNT(*) c FROM assessment_criteria');
-    assert.equal(c.rows[0].c, '40');
+    assert.equal(c.rows[0].c, '30');
   });
 });
 
@@ -193,7 +197,7 @@ test('8. template_code + version unique korunur', { skip: SKIP_NO_DB }, async ()
     await seedKpyDefaultTemplate(pool);
     await seedKpyDefaultTemplate(pool);
     const r = await pool.query(
-      `SELECT COUNT(*) c FROM assessment_templates WHERE template_code = 'KPY_DEFAULT' AND version = 1`
+      `SELECT COUNT(*) c FROM assessment_templates WHERE template_code = 'KPY_DEFAULT' AND version = 2`
     );
     assert.equal(r.rows[0].c, '1');
   });
@@ -203,16 +207,16 @@ test('9. Display order korunur (boyut 0-7, kriter 0-4)', { skip: SKIP_NO_DB }, a
   await withTestSchema(async ({ pool }) => {
     await seedKpyDefaultTemplate(pool);
     const dims = await pool.query('SELECT dimension_code, display_order FROM assessment_dimensions ORDER BY display_order');
-    assert.deepEqual(dims.rows.map((r) => r.display_order), [0, 1, 2, 3, 4, 5, 6, 7]);
-    assert.equal(dims.rows[0].dimension_code, 'A');
-    assert.equal(dims.rows[7].dimension_code, 'H');
+    assert.deepEqual(dims.rows.map((r) => r.display_order), [0, 1, 2, 3, 4, 5]);
+    assert.equal(dims.rows[0].dimension_code, '1');
+    assert.equal(dims.rows[5].dimension_code, '6');
 
     const aCrit = await pool.query(
       `SELECT c.display_order FROM assessment_criteria c
        JOIN assessment_dimensions d ON d.id = c.dimension_id
-       WHERE d.dimension_code = 'A' ORDER BY c.display_order`
+       WHERE d.dimension_code = '1' ORDER BY c.display_order`
     );
-    assert.deepEqual(aCrit.rows.map((r) => r.display_order), [0, 1, 2, 3, 4]);
+    assert.deepEqual(aCrit.rows.map((r) => r.display_order), [0, 1, 2, 3, 4, 5, 6]);
   });
 });
 
@@ -222,7 +226,7 @@ test('10. score_type/min/max doğru taşınır (hepsi scale 1-5)', { skip: SKIP_
     const r = await pool.query(
       `SELECT COUNT(*) c FROM assessment_criteria WHERE score_type = 'scale' AND min_score = 1 AND max_score = 5`
     );
-    assert.equal(r.rows[0].c, '40');
+    assert.equal(r.rows[0].c, '28');
   });
 });
 
@@ -249,20 +253,20 @@ test('13. criterion_name (subTopic) ve question_text dolu taşınır', { skip: S
   await withTestSchema(async ({ pool }) => {
     await seedKpyDefaultTemplate(pool);
     const r = await pool.query(
-      `SELECT criterion_name, question_text, description FROM assessment_criteria WHERE criterion_code = 'A1'`
+      `SELECT criterion_name, question_text, description FROM assessment_criteria WHERE criterion_code = '1.1'`
     );
-    assert.equal(r.rows[0].criterion_name, 'Stratejik Plan');
-    assert.match(r.rows[0].question_text, /stratejik plan/i);
-    assert.match(r.rows[0].description, /1\)/); // rubrik 1) ile başlıyor
+    assert.equal(r.rows[0].criterion_name, 'Kurumsal hedef belirleme');
+    assert.match(r.rows[0].question_text, /performans hedefleri/i);
+    assert.match(r.rows[0].description, /1:/); // rubrik "1:" ile başlıyor
   });
 });
 
-test('14. Ağırlıklar taşınır (boyut 0.125, kriter 1)', { skip: SKIP_NO_DB }, async () => {
+test('14. Ağırlıklar taşınır (boyut 1, kriter 1)', { skip: SKIP_NO_DB }, async () => {
   await withTestSchema(async ({ pool }) => {
     await seedKpyDefaultTemplate(pool);
     const d = await pool.query('SELECT DISTINCT weight FROM assessment_dimensions');
     assert.equal(d.rows.length, 1);
-    assert.equal(Number(d.rows[0].weight), 0.125);
+    assert.equal(Number(d.rows[0].weight), 1);
     const c = await pool.query('SELECT DISTINCT weight FROM assessment_criteria');
     assert.equal(c.rows.length, 1);
     assert.equal(Number(c.rows[0].weight), 1);
@@ -278,7 +282,7 @@ test('15. Seed sonrası WEB-08B akışı çalışır (assessment + score)', { sk
     const a = await createAssessment({ companyId, templateId }, admin, pool);
     assert.equal(a.ok, true);
 
-    const critRow = await pool.query(`SELECT id FROM assessment_criteria WHERE criterion_code = 'A1'`);
+    const critRow = await pool.query(`SELECT id FROM assessment_criteria WHERE criterion_code = '1.1'`);
     const score = await upsertScore(a.id, { criterionId: critRow.rows[0].id, numericScore: 4 }, admin, pool);
     assert.equal(score.ok, true);
   });

@@ -97,10 +97,10 @@ async function loginAs(app, user) {
   return agent;
 }
 
-async function dimId(pool, code = 'A') {
+async function dimId(pool, code = '1') {
   return (await pool.query(`SELECT id FROM assessment_dimensions WHERE dimension_code = $1`, [code])).rows[0].id;
 }
-async function critId(pool, code = 'A1') {
+async function critId(pool, code = '1.1') {
   return (await pool.query(`SELECT id FROM assessment_criteria WHERE criterion_code = $1`, [code])).rows[0].id;
 }
 
@@ -130,7 +130,7 @@ test('3. GET /assessment-templates/:id detay + dimensions', { skip: SKIP_NO_DB }
     const agent = await loginAs(app, await seedUser(pool, 'viewer'));
     const res = await agent.get('/api/v1/assessment-templates/' + templateId);
     assert.equal(res.status, 200);
-    assert.equal(res.body.template.dimensions.length, 8);
+    assert.equal(res.body.template.dimensions.length, 6);
   });
 });
 
@@ -140,8 +140,8 @@ test('4. GET template dimensions viewer çalışır', { skip: SKIP_NO_DB }, asyn
     const agent = await loginAs(app, await seedUser(pool, 'viewer'));
     const res = await agent.get(`/api/v1/assessment-templates/${templateId}/dimensions`);
     assert.equal(res.status, 200);
-    assert.equal(res.body.items.length, 8);
-    assert.deepEqual(res.body.items.map((d) => d.dimensionCode), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+    assert.equal(res.body.items.length, 6);
+    assert.deepEqual(res.body.items.map((d) => d.dimensionCode), ['1', '2', '3', '4', '5', '6']);
   });
 });
 
@@ -149,9 +149,9 @@ test('5. GET dimension criteria viewer çalışır', { skip: SKIP_NO_DB }, async
   await withSeededSchema(async ({ pool }) => {
     const app = createTestApp(pool);
     const agent = await loginAs(app, await seedUser(pool, 'viewer'));
-    const res = await agent.get(`/api/v1/assessment-dimensions/${await dimId(pool, 'A')}/criteria`);
+    const res = await agent.get(`/api/v1/assessment-dimensions/${await dimId(pool, '1')}/criteria`);
     assert.equal(res.status, 200);
-    assert.equal(res.body.items.length, 5);
+    assert.equal(res.body.items.length, 7);
     assert.equal(res.body.items[0].scoreType, 'scale');
   });
 });
@@ -160,12 +160,12 @@ test('6. GET dimension detay + criterion detay', { skip: SKIP_NO_DB }, async () 
   await withSeededSchema(async ({ pool }) => {
     const app = createTestApp(pool);
     const agent = await loginAs(app, await seedUser(pool, 'field_expert'));
-    const d = await agent.get('/api/v1/assessment-dimensions/' + await dimId(pool, 'B'));
+    const d = await agent.get('/api/v1/assessment-dimensions/' + await dimId(pool, '2'));
     assert.equal(d.status, 200);
-    assert.equal(d.body.dimension.dimensionCode, 'B');
-    const c = await agent.get('/api/v1/assessment-criteria/' + await critId(pool, 'B1'));
+    assert.equal(d.body.dimension.dimensionCode, '2');
+    const c = await agent.get('/api/v1/assessment-criteria/' + await critId(pool, '2.1'));
     assert.equal(c.status, 200);
-    assert.equal(c.body.criterion.criterionCode, 'B1');
+    assert.equal(c.body.criterion.criterionCode, '2.1');
   });
 });
 
@@ -204,7 +204,7 @@ test('9. PATCH template/active admin çalışır', { skip: SKIP_NO_DB }, async (
 test('10. PATCH dimension/active admin çalışır, viewer 403', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
     const app = createTestApp(pool);
-    const id = await dimId(pool, 'C');
+    const id = await dimId(pool, '3');
     const adminAgent = await loginAs(app, await seedUser(pool, 'admin'));
     assert.equal((await adminAgent.patch(`/api/v1/assessment-dimensions/${id}/active`).send({ isActive: false })).status, 200);
     const viewerAgent = await loginAs(app, await seedUser(pool, 'viewer'));
@@ -215,7 +215,7 @@ test('10. PATCH dimension/active admin çalışır, viewer 403', { skip: SKIP_NO
 test('11. PATCH criterion/active admin çalışır', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
     const app = createTestApp(pool);
-    const id = await critId(pool, 'A3');
+    const id = await critId(pool, '1.3');
     const agent = await loginAs(app, await seedUser(pool, 'admin'));
     const res = await agent.patch(`/api/v1/assessment-criteria/${id}/active`).send({ isActive: false });
     assert.equal(res.status, 200);
@@ -289,7 +289,7 @@ test('17. Regression: seed sonrası pasif kritere skor girilemez (WEB-08B)', { s
        VALUES ($1, 'RGC1', 'Firma', 'Teknoloji', false, $2, $2)`,
       [companyId, admin.id]
     );
-    const cId = await critId(pool, 'A1');
+    const cId = await critId(pool, '1.1');
     // kriteri pasifleştir
     const svc = require('../src/services/assessment-template.service');
     await svc.setCriterionActive(cId, false, admin, pool);

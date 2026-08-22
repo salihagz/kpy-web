@@ -35,7 +35,8 @@ const DEMO_VISIT_NOTE = 'Sentetik pilot demo ziyareti (DEMO-KPY-001).';
 
 // 8 boyut (A–H) için sentetik, makul dağılımlı kriter skorları (1–5).
 // Bazı boyutlar güçlü (5/4), bazıları gelişime açık (2/3) → grounded rapor üretir.
-const DIMENSION_SCORE = { A: 5, B: 4, C: 4, D: 2, E: 3, F: 4, G: 2, H: 5 };
+// Boyut kodu ('1'..'6') → demo ölçek skoru (1-5). Boolean kriterler ayrıca true verilir.
+const DIMENSION_SCORE = { '1': 5, '2': 4, '3': 4, '4': 3, '5': 4, '6': 3 };
 
 function defaultLog(msg) { process.stdout.write('[demo] ' + msg + '\n'); }
 
@@ -86,7 +87,7 @@ async function getKpyTemplate(pool) {
   if (t.rows.length === 0) throw new Error('KPY_DEFAULT şablonu yok (önce seed:kpy-template).');
   const templateId = t.rows[0].id;
   const crit = await pool.query(
-    `SELECT c.id, c.criterion_code
+    `SELECT c.id, c.criterion_code, c.score_type
        FROM assessment_criteria c
        JOIN assessment_dimensions d ON c.dimension_id = d.id
       WHERE d.template_id = $1 AND c.is_active = true AND d.is_active = true`,
@@ -109,10 +110,17 @@ async function ensureAssessment(pool, companyId, templateId, actor) {
 async function scoreAllCriteria(pool, assessmentId, criteria, actor) {
   let count = 0;
   for (const c of criteria) {
-    const dimLetter = String(c.criterion_code || '').charAt(0);
-    const score = DIMENSION_SCORE[dimLetter] || 3;
-    const r = await upsertScore(assessmentId, { criterionId: c.id, numericScore: score }, actor, pool);
-    if (r.ok) count += 1;
+    let r;
+    if (c.score_type === 'boolean') {
+      r = await upsertScore(assessmentId, { criterionId: c.id, booleanValue: true }, actor, pool);
+    } else if (c.score_type === 'text') {
+      continue; // text kriter skorlanmaz (bu modelde yok; savunma amaçlı)
+    } else {
+      const dimCode = String(c.criterion_code || '').charAt(0);
+      const score = DIMENSION_SCORE[dimCode] || 3;
+      r = await upsertScore(assessmentId, { criterionId: c.id, numericScore: score }, actor, pool);
+    }
+    if (r && r.ok) count += 1;
   }
   return count;
 }

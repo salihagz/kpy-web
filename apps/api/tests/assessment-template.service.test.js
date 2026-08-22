@@ -69,11 +69,11 @@ async function seedUserWithId(pool, id, role = 'admin') {
   return { id, role };
 }
 
-async function firstDimensionId(pool, code = 'A') {
+async function firstDimensionId(pool, code = '1') {
   const r = await pool.query(`SELECT id FROM assessment_dimensions WHERE dimension_code = $1`, [code]);
   return r.rows[0].id;
 }
-async function firstCriterionId(pool, code = 'A1') {
+async function firstCriterionId(pool, code = '1.1') {
   const r = await pool.query(`SELECT id FROM assessment_criteria WHERE criterion_code = $1`, [code]);
   return r.rows[0].id;
 }
@@ -90,8 +90,8 @@ test('1. listTemplates KPY_DEFAULT döner + dimension/criteria sayısı', { skip
     assert.equal(res.ok, true);
     const t = res.items.find((x) => x.templateCode === 'KPY_DEFAULT');
     assert.ok(t);
-    assert.equal(t.dimensionCount, 8);
-    assert.equal(t.criteriaCount, 40);
+    assert.equal(t.dimensionCount, 6);
+    assert.equal(t.criteriaCount, 30);
   });
 });
 
@@ -120,8 +120,8 @@ test('4. getTemplateById detay + dimensions içerir', { skip: SKIP_NO_DB }, asyn
     const res = await svc.getTemplateById(templateId, viewer, pool);
     assert.equal(res.ok, true);
     assert.equal(res.template.templateCode, 'KPY_DEFAULT');
-    assert.equal(res.template.dimensions.length, 8);
-    assert.equal(res.template.dimensions[0].dimensionCode, 'A');
+    assert.equal(res.template.dimensions.length, 6);
+    assert.equal(res.template.dimensions[0].dimensionCode, '1');
   });
 });
 
@@ -188,9 +188,9 @@ test('11. setTemplateActive yok 404', { skip: SKIP_NO_DB }, async () => {
 test('12. listDimensions 8 boyut display_order sırasıyla', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool, templateId }) => {
     const res = await svc.listDimensions(templateId, {}, viewer, pool);
-    assert.equal(res.items.length, 8);
-    assert.deepEqual(res.items.map((d) => d.dimensionCode), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
-    assert.equal(res.items[0].criteriaCount, 5);
+    assert.equal(res.items.length, 6);
+    assert.deepEqual(res.items.map((d) => d.dimensionCode), ['1', '2', '3', '4', '5', '6']);
+    assert.equal(res.items[0].criteriaCount, 7);
   });
 });
 
@@ -198,18 +198,18 @@ test('13. listDimensions field_expert okuyabilir', { skip: SKIP_NO_DB }, async (
   await withSeededSchema(async ({ pool, templateId }) => {
     const res = await svc.listDimensions(templateId, {}, field, pool);
     assert.equal(res.ok, true);
-    assert.equal(res.items.length, 8);
+    assert.equal(res.items.length, 6);
   });
 });
 
 test('14. listDimensions pasif boyut varsayılan gizlenir', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool, templateId }) => {
-    const dimId = await firstDimensionId(pool, 'A');
+    const dimId = await firstDimensionId(pool, '1');
     await svc.setDimensionActive(dimId, false, admin, pool);
     const viewerList = await svc.listDimensions(templateId, {}, viewer, pool);
-    assert.equal(viewerList.items.length, 7);
+    assert.equal(viewerList.items.length, 5);
     const adminList = await svc.listDimensions(templateId, { includeInactive: true }, admin, pool);
-    assert.equal(adminList.items.length, 8);
+    assert.equal(adminList.items.length, 6);
   });
 });
 
@@ -222,12 +222,12 @@ test('15. listDimensions yok template 404', { skip: SKIP_NO_DB }, async () => {
 
 test('16. getDimensionById detay + criteriaCount', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const dimId = await firstDimensionId(pool, 'B');
+    const dimId = await firstDimensionId(pool, '1');
     const res = await svc.getDimensionById(dimId, viewer, pool);
     assert.equal(res.ok, true);
-    assert.equal(res.dimension.dimensionCode, 'B');
-    assert.equal(res.dimension.criteriaCount, 5);
-    assert.equal(res.dimension.weight, 0.125);
+    assert.equal(res.dimension.dimensionCode, '1');
+    assert.equal(res.dimension.criteriaCount, 7);
+    assert.equal(res.dimension.weight, 1);
   });
 });
 
@@ -240,7 +240,7 @@ test('17. getDimensionById yok 404', { skip: SKIP_NO_DB }, async () => {
 
 test('18. setDimensionActive çalışır + audit', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const dimId = await firstDimensionId(pool, 'C');
+    const dimId = await firstDimensionId(pool, '3');
     const res = await svc.setDimensionActive(dimId, false, admin, pool);
     assert.equal(res.ok, true);
     const audit = await pool.query(`SELECT * FROM audit_logs WHERE action = 'DIMENSION_DEACTIVATED' AND entity_id = $1`, [dimId]);
@@ -250,7 +250,7 @@ test('18. setDimensionActive çalışır + audit', { skip: SKIP_NO_DB }, async (
 
 test('19. setDimensionActive viewer 403', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const dimId = await firstDimensionId(pool, 'A');
+    const dimId = await firstDimensionId(pool, '1');
     const res = await svc.setDimensionActive(dimId, false, viewer, pool);
     assert.equal(res.status, 403);
   });
@@ -258,7 +258,7 @@ test('19. setDimensionActive viewer 403', { skip: SKIP_NO_DB }, async () => {
 
 test('20. pasif boyut viewer detayında 404, admin görebilir', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const dimId = await firstDimensionId(pool, 'A');
+    const dimId = await firstDimensionId(pool, '1');
     await svc.setDimensionActive(dimId, false, admin, pool);
     assert.equal((await svc.getDimensionById(dimId, viewer, pool)).status, 404);
     assert.equal((await svc.getDimensionById(dimId, admin, pool)).ok, true);
@@ -269,16 +269,16 @@ test('20. pasif boyut viewer detayında 404, admin görebilir', { skip: SKIP_NO_
 
 test('21. listCriteria dimension için 5 kriter display_order sırasıyla', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const dimId = await firstDimensionId(pool, 'A');
+    const dimId = await firstDimensionId(pool, '1');
     const res = await svc.listCriteria(dimId, {}, viewer, pool);
-    assert.equal(res.items.length, 5);
-    assert.deepEqual(res.items.map((c) => c.criterionCode), ['A1', 'A2', 'A3', 'A4', 'A5']);
+    assert.equal(res.items.length, 7);
+    assert.deepEqual(res.items.map((c) => c.criterionCode), ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7']);
   });
 });
 
 test('22. listCriteria score_type/min/max/required döner', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const dimId = await firstDimensionId(pool, 'A');
+    const dimId = await firstDimensionId(pool, '1');
     const res = await svc.listCriteria(dimId, {}, viewer, pool);
     const c = res.items[0];
     assert.equal(c.scoreType, 'scale');
@@ -290,11 +290,11 @@ test('22. listCriteria score_type/min/max/required döner', { skip: SKIP_NO_DB }
 
 test('23. listCriteria pasif kriter varsayılan gizlenir', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const dimId = await firstDimensionId(pool, 'A');
-    const critId = await firstCriterionId(pool, 'A1');
+    const dimId = await firstDimensionId(pool, '1');
+    const critId = await firstCriterionId(pool, '1.1');
     await svc.setCriterionActive(critId, false, admin, pool);
-    assert.equal((await svc.listCriteria(dimId, {}, viewer, pool)).items.length, 4);
-    assert.equal((await svc.listCriteria(dimId, { includeInactive: true }, admin, pool)).items.length, 5);
+    assert.equal((await svc.listCriteria(dimId, {}, viewer, pool)).items.length, 6);
+    assert.equal((await svc.listCriteria(dimId, { includeInactive: true }, admin, pool)).items.length, 7);
   });
 });
 
@@ -307,12 +307,12 @@ test('24. listCriteria yok dimension 404', { skip: SKIP_NO_DB }, async () => {
 
 test('25. getCriterionById detay + rubrik description', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const critId = await firstCriterionId(pool, 'A1');
+    const critId = await firstCriterionId(pool, '1.1');
     const res = await svc.getCriterionById(critId, viewer, pool);
     assert.equal(res.ok, true);
-    assert.equal(res.criterion.criterionCode, 'A1');
-    assert.equal(res.criterion.criterionName, 'Stratejik Plan');
-    assert.match(res.criterion.description, /1\)/);
+    assert.equal(res.criterion.criterionCode, '1.1');
+    assert.equal(res.criterion.criterionName, 'Kurumsal hedef belirleme');
+    assert.match(res.criterion.description, /1:/);
   });
 });
 
@@ -325,7 +325,7 @@ test('26. getCriterionById yok 404', { skip: SKIP_NO_DB }, async () => {
 
 test('27. setCriterionActive çalışır + audit', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const critId = await firstCriterionId(pool, 'A2');
+    const critId = await firstCriterionId(pool, '1.2');
     const res = await svc.setCriterionActive(critId, false, admin, pool);
     assert.equal(res.ok, true);
     const audit = await pool.query(`SELECT * FROM audit_logs WHERE action = 'CRITERION_DEACTIVATED' AND entity_id = $1`, [critId]);
@@ -335,7 +335,7 @@ test('27. setCriterionActive çalışır + audit', { skip: SKIP_NO_DB }, async (
 
 test('28. setCriterionActive viewer 403', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const critId = await firstCriterionId(pool, 'A1');
+    const critId = await firstCriterionId(pool, '1.1');
     const res = await svc.setCriterionActive(critId, false, viewer, pool);
     assert.equal(res.status, 403);
   });
@@ -343,7 +343,7 @@ test('28. setCriterionActive viewer 403', { skip: SKIP_NO_DB }, async () => {
 
 test('29. setCriterionActive field_expert 403', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const critId = await firstCriterionId(pool, 'A1');
+    const critId = await firstCriterionId(pool, '1.1');
     const res = await svc.setCriterionActive(critId, false, field, pool);
     assert.equal(res.status, 403);
   });
@@ -351,7 +351,7 @@ test('29. setCriterionActive field_expert 403', { skip: SKIP_NO_DB }, async () =
 
 test('30. pasif kriter viewer detayında 404, admin görebilir', { skip: SKIP_NO_DB }, async () => {
   await withSeededSchema(async ({ pool }) => {
-    const critId = await firstCriterionId(pool, 'A1');
+    const critId = await firstCriterionId(pool, '1.1');
     await svc.setCriterionActive(critId, false, admin, pool);
     assert.equal((await svc.getCriterionById(critId, viewer, pool)).status, 404);
     assert.equal((await svc.getCriterionById(critId, admin, pool)).ok, true);

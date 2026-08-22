@@ -6,7 +6,8 @@
  *
  * Skor modeli (WEB_08D_RESULT.md §3-6):
  *   * Kriter skoru: numeric_score → 0-100 normalize:  ((n-min)/(max-min))*100 (clamp 0-100).
- *     - Yalnız numeric_score kullanılır; text/boolean skor hesabına GİRMEZ.
+ *     - scale/numeric → numeric_score; boolean → boolean_value (true→100, false→0).
+ *       text kriterler skor hesabına GİRMEZ (yalnız nitel).
  *     - min>=max anormal kriter → geçersiz sayılır (null), hesaptan çıkarılır (§3).
  *   * Boyut skoru: yalnız SKORLANMIŞ + AKTİF kriterlerin ağırlıklı ortalaması
  *     (Σ norm*critWeight / Σ critWeight). Skor yoksa dimension_score = null.
@@ -82,7 +83,9 @@ async function _gatherDimensions(executor, assessmentId, templateId) {
             c.weight         AS crit_weight,
             c.min_score      AS min_score,
             c.max_score      AS max_score,
-            s.numeric_score  AS numeric_score
+            c.score_type     AS score_type,
+            s.numeric_score  AS numeric_score,
+            s.boolean_value  AS boolean_value
        FROM assessment_dimensions d
        LEFT JOIN assessment_criteria c
          ON c.dimension_id = d.id AND c.is_active = true
@@ -114,15 +117,24 @@ async function _gatherDimensions(executor, assessmentId, templateId) {
     }
     if (row.criterion_id) {
       dim.totalCriteriaCount += 1;
-      if (row.numeric_score !== null && row.numeric_score !== undefined) {
-        const norm = normalizeScore(row.numeric_score, row.min_score, row.max_score);
-        if (norm !== null) {
-          const w = Number(row.crit_weight);
-          const cw = Number.isFinite(w) && w > 0 ? w : 0;
-          dim.scoredCriteriaCount += 1;
-          dim._weightedSum += norm * cw;
-          dim._weightTotal += cw;
+      // Normalize edilmiş 0-100 skor: scale/numeric → numeric_score; boolean → boolean_value
+      // (true→max→100, false→min→0). text kriterler skora GİRMEZ (norm null kalır).
+      let norm = null;
+      if (row.score_type === 'boolean') {
+        if (row.boolean_value !== null && row.boolean_value !== undefined) {
+          norm = normalizeScore(row.boolean_value ? 1 : 0, row.min_score, row.max_score);
         }
+      } else if (row.score_type === 'text') {
+        norm = null;
+      } else if (row.numeric_score !== null && row.numeric_score !== undefined) {
+        norm = normalizeScore(row.numeric_score, row.min_score, row.max_score);
+      }
+      if (norm !== null) {
+        const w = Number(row.crit_weight);
+        const cw = Number.isFinite(w) && w > 0 ? w : 0;
+        dim.scoredCriteriaCount += 1;
+        dim._weightedSum += norm * cw;
+        dim._weightTotal += cw;
       }
     }
   }

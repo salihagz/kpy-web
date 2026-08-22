@@ -23,6 +23,14 @@
     return MATURITY_LABELS[level] || level;
   }
 
+  // Bir skor kaydı "puanlanmış" sayılır mı? scale/numeric → numericScore; boolean → booleanValue.
+  function _isScored(s) {
+    if (!s) return false;
+    if (s.numericScore !== null && s.numericScore !== undefined) return true;
+    if (s.booleanValue !== null && s.booleanValue !== undefined) return true;
+    return false;
+  }
+
   // Statik sekme ikonları (veri içermez — güvenli).
   var TAB_ICONS = {
     scores: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>',
@@ -457,8 +465,7 @@
 
       var critList = d.criteria || [];
       var scoredCount = critList.filter(function (c) {
-        var s = current.scores[c.id];
-        return s && s.numericScore !== null && s.numericScore !== undefined;
+        return _isScored(current.scores[c.id]);
       }).length;
       var progress = document.createElement('span');
       progress.className = 'dimension-progress';
@@ -500,36 +507,57 @@
     var controls = document.createElement('div');
     controls.style.cssText = 'display:flex;gap:6px;align-items:center;';
 
-    var min = (c.minScore !== null && c.minScore !== undefined) ? Number(c.minScore) : 1;
-    var max = (c.maxScore !== null && c.maxScore !== undefined) ? Number(c.maxScore) : 5;
-
     var inputId = 'score-input-' + c.id;
-    var lbl = document.createElement('label');
-    lbl.htmlFor = inputId;
-    lbl.setAttribute('for', inputId);
-    lbl.textContent = 'Skor (' + min + '–' + max + ')';
-    lbl.style.cssText = 'font-size:12px;color:var(--gray-500);';
-    controls.appendChild(lbl);
+    var isBool = c.scoreType === 'boolean';
+    var existing = current.scores[c.id];
+    var critLabel = (c.criterionCode ? c.criterionCode + ' — ' : '') + (c.criterionName || 'Kriter');
 
     var select = document.createElement('select');
     select.className = 'form-select';
     select.id = inputId;
-    select.style.cssText = 'width:auto;min-width:90px;';
-    // Erişilebilirlik: select'i kriter adıyla ilişkilendir (görsel etiket kısa).
-    select.setAttribute('aria-label', ((c.criterionCode ? c.criterionCode + ' — ' : '') + (c.criterionName || 'Kriter')) + ' puanı');
-    var emptyOpt = document.createElement('option');
-    emptyOpt.value = '';
-    emptyOpt.textContent = 'Puan seç';
-    select.appendChild(emptyOpt);
-    for (var v = min; v <= max; v++) {
-      var o = document.createElement('option');
-      o.value = String(v);
-      o.textContent = String(v);
-      select.appendChild(o);
-    }
-    var existing = current.scores[c.id];
-    if (existing && existing.numericScore !== null && existing.numericScore !== undefined) {
-      select.value = String(existing.numericScore);
+    select.style.cssText = 'width:auto;min-width:110px;';
+
+    if (isBool) {
+      // Evet/Hayır kriteri → boolean_value olarak kaydedilir.
+      var lblB = document.createElement('label');
+      lblB.htmlFor = inputId;
+      lblB.setAttribute('for', inputId);
+      lblB.textContent = 'Cevap';
+      lblB.style.cssText = 'font-size:12px;color:var(--gray-500);';
+      controls.appendChild(lblB);
+      select.setAttribute('aria-label', critLabel + ' cevabı (Evet/Hayır)');
+      [['', 'Seçiniz'], ['true', 'Evet'], ['false', 'Hayır']].forEach(function (opt) {
+        var ob = document.createElement('option');
+        ob.value = opt[0];
+        ob.textContent = opt[1];
+        select.appendChild(ob);
+      });
+      if (existing && existing.booleanValue === true) select.value = 'true';
+      else if (existing && existing.booleanValue === false) select.value = 'false';
+    } else {
+      // Ölçek/sayısal kriter → numeric_score olarak kaydedilir (mevcut davranış).
+      var min = (c.minScore !== null && c.minScore !== undefined) ? Number(c.minScore) : 1;
+      var max = (c.maxScore !== null && c.maxScore !== undefined) ? Number(c.maxScore) : 5;
+      var lbl = document.createElement('label');
+      lbl.htmlFor = inputId;
+      lbl.setAttribute('for', inputId);
+      lbl.textContent = 'Skor (' + min + '–' + max + ')';
+      lbl.style.cssText = 'font-size:12px;color:var(--gray-500);';
+      controls.appendChild(lbl);
+      select.setAttribute('aria-label', critLabel + ' puanı');
+      var emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = 'Puan seç';
+      select.appendChild(emptyOpt);
+      for (var v = min; v <= max; v++) {
+        var o = document.createElement('option');
+        o.value = String(v);
+        o.textContent = String(v);
+        select.appendChild(o);
+      }
+      if (existing && existing.numericScore !== null && existing.numericScore !== undefined) {
+        select.value = String(existing.numericScore);
+      }
     }
     if (!editable) select.disabled = true;
     controls.appendChild(select);
@@ -578,8 +606,7 @@
     current.dimensions.forEach(function (d) {
       var critList = d.criteria || [];
       var scoredCount = critList.filter(function (c) {
-        var s = current.scores[c.id];
-        return s && s.numericScore !== null && s.numericScore !== undefined;
+        return _isScored(current.scores[c.id]);
       }).length;
       var el = document.getElementById('dim-progress-' + d.id);
       if (el) el.textContent = scoredCount + '/' + critList.length + ' kriter puanlandı';
@@ -589,10 +616,19 @@
   function saveScore(a, c, select, row) {
     var val = String(select.value).trim();
     if (val === '') { rowMsg(row, 'Önce bir skor seçin.', 'danger'); return; }
-    var payload = { criterionId: c.id, numericScore: Number(val) };
+    var payload = { criterionId: c.id };
+    var stored;
+    if (c.scoreType === 'boolean') {
+      var bv = (val === 'true');
+      payload.booleanValue = bv;
+      stored = { criterionId: c.id, booleanValue: bv };
+    } else {
+      payload.numericScore = Number(val);
+      stored = { criterionId: c.id, numericScore: Number(val) };
+    }
     window.KPYApp.AssessmentsRepository.upsertScore(a.id, payload).then(function (res) {
       if (res && res.ok) {
-        current.scores[c.id] = { criterionId: c.id, numericScore: Number(val) };
+        current.scores[c.id] = stored;
         rowMsg(row, 'Kaydedildi', 'status');
         updateDimensionProgress();
       } else {

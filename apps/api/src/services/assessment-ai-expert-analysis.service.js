@@ -135,8 +135,9 @@ async function _openEndedSignals(pool, assessmentId) {
       const isAnswered = text.length > 0;
       if (isAnswered) answered += 1;
       if (r.is_required) { required += 1; if (isAnswered) requiredAnswered += 1; }
-      // "Sorun / kök-neden" sorusu (Q2) yeterince uzun yanıtlıysa → sinyal. Metin SAKLANMAZ.
-      if (r.dimension_code && /(_Q2)$/i.test(r.question_code) && text.length >= PROBLEM_SIGNAL_MIN_LEN) {
+      // "Sorun / kök-neden" sorusu (boyutun ".2" sorusu) yeterince uzun yanıtlıysa → sinyal.
+      // (Benchmarking modelinde kodlar '1.2'..'6.2'.) Metin SAKLANMAZ.
+      if (r.dimension_code && /\.2$/.test(String(r.question_code || '')) && text.length >= PROBLEM_SIGNAL_MIN_LEN) {
         problem.add(r.dimension_code);
       }
     }

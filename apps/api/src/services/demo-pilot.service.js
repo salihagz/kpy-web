@@ -26,7 +26,7 @@ const oeSvc = require('./assessment-open-ended-answer.service');
 const expertSvc = require('./assessment-ai-expert-analysis.service');
 
 // İkinci (geçmiş) değerlendirme için daha düşük sentetik skorlar → karşılaştırma verir.
-const PREVIOUS_DIMENSION_SCORE = { A: 4, B: 3, C: 3, D: 2, E: 2, F: 3, G: 2, H: 4 };
+const PREVIOUS_DIMENSION_SCORE = { '1': 4, '2': 3, '3': 3, '4': 2, '5': 3, '6': 3 };
 const PROBLEM_ANSWER = 'Bu boyutta süreç sahipliği ve koordinasyon açısından ciddi bir olgunluk sorunu gözlenmektedir; kök neden net sorumluluk tanımlarının eksikliğidir.';
 const NORMAL_ANSWER = 'Mevcut uygulama tanımlı ve düzenli işlemektedir; iyileştirme fırsatları izlenmektedir.';
 
@@ -57,7 +57,8 @@ async function _companyTemplate(pool, companyCode) {
   return { companyId: c.rows[0].id, templateId: t.rows[0].id };
 }
 
-// ≥16 açık uçlu cevap (idempotent: saveAnswers upsert). Bazı Q2'lere "sorun" yanıtı → çelişki.
+// ≥16 açık uçlu cevap (idempotent: saveAnswers upsert). Boyut '2' ve '4'ün ".2" sorularına
+// "sorun" yanıtı verilir → yüksek sayısal skora rağmen nitel sorun sinyali (çelişki demosu).
 async function _seedOpenEnded(pool, assessmentId, actor) {
   await seedKpyOpenEndedQuestions(pool);
   const list = await oeSvc.listQuestionsAndAnswers(assessmentId, actor, { pool });
@@ -68,7 +69,7 @@ async function _seedOpenEnded(pool, assessmentId, actor) {
   let count = 0;
   for (const q of list.questions) {
     if (count >= 18) break; // ≥16 hedefi, 18 ile güvenli
-    const isProblem = /_Q2$/i.test(q.questionCode || '') && ['D', 'G'].includes(q.dimensionCode);
+    const isProblem = ['2', '4'].includes(q.dimensionCode) && /\.2$/.test(String(q.questionCode || ''));
     answers.push({ questionId: q.id, answerText: isProblem ? PROBLEM_ANSWER : NORMAL_ANSWER });
     count += 1;
   }
@@ -87,14 +88,18 @@ async function _ensurePreviousAssessment(pool, companyId, templateId, actor) {
   const created = await createAssessment({ companyId, templateId, assessmentStatus: 'completed' }, actor, pool);
   if (!created.ok) return { created: false };
   const crit = await pool.query(
-    `SELECT c.id, c.criterion_code FROM assessment_criteria c
+    `SELECT c.id, c.criterion_code, c.score_type FROM assessment_criteria c
        JOIN assessment_dimensions d ON d.id = c.dimension_id
       WHERE d.template_id = $1 AND c.is_active = true`,
     [templateId]
   );
   for (const c of crit.rows) {
-    const dim = String(c.criterion_code || '').charAt(0);
-    await upsertScore(created.id, { criterionId: c.id, numericScore: PREVIOUS_DIMENSION_SCORE[dim] || 3 }, actor, pool);
+    if (c.score_type === 'boolean') {
+      await upsertScore(created.id, { criterionId: c.id, booleanValue: true }, actor, pool);
+    } else if (c.score_type !== 'text') {
+      const dim = String(c.criterion_code || '').charAt(0);
+      await upsertScore(created.id, { criterionId: c.id, numericScore: PREVIOUS_DIMENSION_SCORE[dim] || 3 }, actor, pool);
+    }
   }
   await calculateAssessmentSummary(created.id, actor, pool);
   // Geçmiş kaydın önce oluşması için created_at'i geriye al (yalnız demo firması).
