@@ -35,8 +35,9 @@ const DEMO_VISIT_NOTE = 'Sentetik pilot demo ziyareti (DEMO-KPY-001).';
 
 // 8 boyut (A–H) için sentetik, makul dağılımlı kriter skorları (1–5).
 // Bazı boyutlar güçlü (5/4), bazıları gelişime açık (2/3) → grounded rapor üretir.
-// Boyut kodu ('1'..'6') → demo ölçek skoru (1-5). Boolean kriterler ayrıca true verilir.
-const DIMENSION_SCORE = { '1': 5, '2': 4, '3': 4, '4': 3, '5': 4, '6': 3 };
+// Boyut kodu ('1'..'6') → demo ölçek skoru (1-5). ÇEŞİTLİ profil (anlamlı radar + gerçek
+// güçlü/gelişim alanları + çelişki): dim4 yüksek ama açık uçlu sorun sinyalli → ÇELİŞKİ.
+const DIMENSION_SCORE = { '1': 4, '2': 2, '3': 4, '4': 5, '5': 3 };
 
 function defaultLog(msg) { process.stdout.write('[demo] ' + msg + '\n'); }
 
@@ -111,14 +112,15 @@ async function scoreAllCriteria(pool, assessmentId, criteria, actor) {
   let count = 0;
   for (const c of criteria) {
     let r;
+    const dimCode = String(c.criterion_code || '').charAt(0);
+    const dimScore = DIMENSION_SCORE[dimCode] || 3;
     if (c.score_type === 'boolean') {
-      r = await upsertScore(assessmentId, { criterionId: c.id, booleanValue: true }, actor, pool);
+      // Evet/Hayır: boyut güçlüyse (≥3) "Evet", zayıfsa "Hayır" → gerçekçi (ör. dijital var, 360° yok).
+      r = await upsertScore(assessmentId, { criterionId: c.id, booleanValue: dimScore >= 3 }, actor, pool);
     } else if (c.score_type === 'text') {
       continue; // text kriter skorlanmaz (bu modelde yok; savunma amaçlı)
     } else {
-      const dimCode = String(c.criterion_code || '').charAt(0);
-      const score = DIMENSION_SCORE[dimCode] || 3;
-      r = await upsertScore(assessmentId, { criterionId: c.id, numericScore: score }, actor, pool);
+      r = await upsertScore(assessmentId, { criterionId: c.id, numericScore: dimScore }, actor, pool);
     }
     if (r && r.ok) count += 1;
   }

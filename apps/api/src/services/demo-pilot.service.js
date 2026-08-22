@@ -26,9 +26,31 @@ const oeSvc = require('./assessment-open-ended-answer.service');
 const expertSvc = require('./assessment-ai-expert-analysis.service');
 
 // İkinci (geçmiş) değerlendirme için daha düşük sentetik skorlar → karşılaştırma verir.
-const PREVIOUS_DIMENSION_SCORE = { '1': 4, '2': 3, '3': 3, '4': 2, '5': 3, '6': 3 };
-const PROBLEM_ANSWER = 'Bu boyutta süreç sahipliği ve koordinasyon açısından ciddi bir olgunluk sorunu gözlenmektedir; kök neden net sorumluluk tanımlarının eksikliğidir.';
-const NORMAL_ANSWER = 'Mevcut uygulama tanımlı ve düzenli işlemektedir; iyileştirme fırsatları izlenmektedir.';
+// Önceki dönem (mixed trend): genel iyileşme ama dim2 düşüş, dim4 sıçrama → gerçekçi.
+const PREVIOUS_DIMENSION_SCORE = { '1': 3, '2': 3, '3': 3, '4': 3, '5': 2 };
+
+// Gerçekçi açık uçlu yanıtlar (question_code → metin). Boyut başına ~3 soru (spread → tekrar az).
+// '2.2' ve '4.2' "sorun" sinyalli (uzun); dim4 YÜKSEK skorlu olduğundan 4.2 → ÇELİŞKİ üretir.
+const DEMO_ANSWERS = {
+  '1.1': 'Kurumsal hedefler yıllık olarak Balanced Scorecard yaklaşımıyla, iştirak bütçeleri ve stratejik önceliklerle hizalı biçimde belirleniyor.',
+  '1.3': 'Hedefler holding seviyesinden birim ve şeflik seviyesine kaskad ediliyor; süreç büyük ölçüde dijital sistemde yürütülüyor.',
+  '1.5': 'Kurumsal KPI kartları aylık izleniyor, çeyreklik gözden geçiriliyor ve icra kuruluna düzenli raporlanıyor.',
+  '2.1': 'Bireysel hedefler görev tanımına göre belirleniyor; ancak süreç halen büyük ölçüde amir inisiyatifine bağlı kalıyor.',
+  '2.2': 'Bireysel hedeflerin kurumsal hedeflerle hizalanması zayıf; birçok çalışan hedefinin şirket önceliğine katkısını göremiyor. Kök neden: hedef kaskadının dijital sistemde uçtan uca tanımlı olmaması ve orta kademede sahiplenme eksikliği.',
+  '2.5': 'Yönetici–çalışan görüşmeleri ağırlıkla yıl sonunda yapılıyor; ara dönem geri bildirim düzensiz ve derinliği yöneticiye göre değişiyor.',
+  '3.1': 'Performans sonuçları yıl sonu prim ve baz maaş artış matrisine giriyor; yüksek performanslılar yetenek havuzuna alınıyor.',
+  '3.3': 'Yüksek potansiyelli çalışanlar (HiPo) kalibrasyon sonrası belirleniyor ve yedekleme planlarında öncelikli aday oluyor.',
+  '3.5': 'Dikey terfilerde son yılların performans notu zorunlu ön koşul; iştirakler arası rotasyonda performans geçmişi temel referans.',
+  '4.1': 'Sürecin metodolojik sahipliği İK Başkanlığı\'nda; sahadaki asıl yürütücü hat yöneticileri. Süreç bulut tabanlı SAP SuccessFactors üzerinde işliyor.',
+  '4.2': 'Dijital altyapı ve dokümantasyon güçlü görünmesine rağmen sistemin sahipliği İK ile iş birimleri arasında net paylaşılmamış; sahadaki yöneticiler süreci büyük ölçüde "İK\'nın işi" olarak görüyor. Yüksek sistemsel olgunluğa karşın benimseme ve veri kalitesi sahada zayıf kalıyor.',
+  '4.3': 'Politikalar global İK vizyonu ile yerel dinamiklerin sentezinden oluşturulup üst yönetim onayıyla yürürlüğe giriyor.',
+  '5.1': 'Performans yönetimi "yüksek performans kültürü" söyleminin merkezinde; ancak kültürel benimseme kademeler arasında değişkenlik gösteriyor.',
+  '5.3': 'Sistem gelişim ve liyakat aracı olarak konumlandırılıyor; adalet algısı genelde olumlu, fakat orta kademede güven inşası sürüyor.',
+  '5.5': 'En güçlü yön bulut tabanlı dijital altyapı ve raporlama şeffaflığı; süreç uçtan uca izlenebiliyor.',
+  '6.1': 'Temel prensipler: stratejik hizalanma (Balanced Scorecard), şeffaflık, liyakat ve sürekli gelişim.',
+  '6.2': 'Kritik başarı faktörleri: üst yönetim sahipliği, dijital sistem entegrasyonu ve İK–iş birimi koordinasyonu.',
+  '6.3': 'Benchmark açısından hedef kaskadının dijital uçtan uca tanımı ve orta kademe benimseme metrikleri özellikle incelenmeli.',
+};
 
 async function _findAdmin(pool) {
   const r = await pool.query("SELECT id FROM users WHERE role='admin' AND is_active=true ORDER BY created_at ASC LIMIT 1");
@@ -65,13 +87,12 @@ async function _seedOpenEnded(pool, assessmentId, actor) {
   if (!list.ok) return { answered: 0 };
   const alreadyAnswered = list.questions.filter((q) => q.answered).length;
   if (alreadyAnswered >= 16) return { answered: alreadyAnswered };
+  // Boyutlara yayılmış, gerçekçi ve soruya-özel yanıtlar (DEMO_ANSWERS anahtarları = 18 soru).
   const answers = [];
-  let count = 0;
   for (const q of list.questions) {
-    if (count >= 18) break; // ≥16 hedefi, 18 ile güvenli
-    const isProblem = ['2', '4'].includes(q.dimensionCode) && /\.2$/.test(String(q.questionCode || ''));
-    answers.push({ questionId: q.id, answerText: isProblem ? PROBLEM_ANSWER : NORMAL_ANSWER });
-    count += 1;
+    if (Object.prototype.hasOwnProperty.call(DEMO_ANSWERS, q.questionCode)) {
+      answers.push({ questionId: q.id, answerText: DEMO_ANSWERS[q.questionCode] });
+    }
   }
   const res = await oeSvc.saveAnswers(assessmentId, { answers }, actor, { pool });
   return { answered: res.ok ? res.completion.answered : 0 };
@@ -94,10 +115,10 @@ async function _ensurePreviousAssessment(pool, companyId, templateId, actor) {
     [templateId]
   );
   for (const c of crit.rows) {
+    const dim = String(c.criterion_code || '').charAt(0);
     if (c.score_type === 'boolean') {
-      await upsertScore(created.id, { criterionId: c.id, booleanValue: true }, actor, pool);
+      await upsertScore(created.id, { criterionId: c.id, booleanValue: (PREVIOUS_DIMENSION_SCORE[dim] || 3) >= 3 }, actor, pool);
     } else if (c.score_type !== 'text') {
-      const dim = String(c.criterion_code || '').charAt(0);
       await upsertScore(created.id, { criterionId: c.id, numericScore: PREVIOUS_DIMENSION_SCORE[dim] || 3 }, actor, pool);
     }
   }
