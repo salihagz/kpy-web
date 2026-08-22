@@ -109,6 +109,24 @@
 .badge-warning { background: var(--yellow-light); color: #b26a00; }
 .badge .dot, .status-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
+/* ── Olgunluk dağılımı çubukları (portföy kokpiti) ── */
+.maturity-bars { display: flex; flex-direction: column; gap: 12px; }
+.maturity-row { display: grid; grid-template-columns: 96px 1fr 32px; align-items: center; gap: 12px; }
+.maturity-label { font-size: var(--font-size-sm); color: var(--gray-700); font-weight: 600; }
+.maturity-track { height: 14px; border-radius: 8px; background: var(--surface-3); overflow: hidden; }
+.maturity-fill { height: 100%; border-radius: 8px; min-width: 2px; transition: width .4s ease; }
+.maturity-count { font-size: var(--font-size-sm); font-weight: 700; color: var(--gray-700); text-align: right; }
+
+/* ── Panel listeleri (onay bekleyen / uyarılar) ── */
+.panel-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.panel-list-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--border-radius);
+  background: var(--surface-2);
+}
+.panel-item-title { font-size: var(--font-size-sm); font-weight: 600; color: var(--gray-800); }
+.panel-item-meta { font-size: var(--font-size-xs); color: var(--muted); margin-top: 2px; }
+
 /* Deactivated / archived table rows are visually muted */
 .data-table tbody tr.row-inactive { opacity: .6; }
 .data-table tbody tr.row-inactive code,

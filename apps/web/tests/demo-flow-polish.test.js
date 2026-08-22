@@ -108,8 +108,8 @@ describe('polish — source', () => {
   test('dashboard maturity Turkish labels', () => {
     ['Başlangıç', 'Gelişen', 'Yönetilen', 'Optimize', 'Lider'].forEach(function (l) { assert.ok(dash.includes(l), l); });
   });
-  test('dashboard has "no calculated summary" message', () => {
-    assert.ok(dash.includes('Henüz hesaplanmış değerlendirme özeti yok'));
+  test('dashboard has "no calculated maturity" message', () => {
+    assert.ok(dash.includes('Henüz hesaplanmış olgunluk verisi yok'));
   });
   test('assessment-form template-missing message contains seed command', () => {
     assert.ok(aform.includes('seed:kpy-template'));
@@ -117,11 +117,11 @@ describe('polish — source', () => {
   test('assessment-form empty-company message is assessment-specific', () => {
     assert.ok(aform.includes('Değerlendirme oluşturmak için önce firma'));
   });
-  test('dashboard overview navigates to assessment detail', () => {
+  test('dashboard portfolio navigates to assessment detail', () => {
     assert.ok(dash.includes("navigate('assessments/'"));
   });
-  test('dashboard recent visits navigate to visit detail', () => {
-    assert.ok(dash.includes("navigate('visits/'"));
+  test('dashboard portfolio navigates to company detail', () => {
+    assert.ok(dash.includes("navigate('companies/'"));
   });
   test('visit-detail links to related assessment', () => {
     assert.ok(readView('visit-detail.view.js').includes("navigate('assessments/'"));
@@ -138,63 +138,69 @@ describe('polish — source', () => {
 function dashApp(opts) {
   opts = opts || {};
   const calls = opts.calls || [];
-  const assessments = opts.assessments !== undefined ? opts.assessments : [{ id: 'a-1', companyId: 'c-1', assessmentStatus: 'draft' }];
-  const summaries = opts.summaries !== undefined ? opts.summaries : { 'a-1': { calculated: false, overall: {} } };
+  const payload = opts.payload !== undefined ? opts.payload : {
+    ok: true,
+    totals: { companies: 1, activeCompanies: 1, assessments: 1, completedAssessments: 0, calculatedSummaries: 0, avgScore: null, pendingReports: 0 },
+    maturityDistribution: { initial: 0, developing: 0, managed: 0, optimized: 0, leading: 0, unknown: 0 },
+    portfolio: [{ companyId: 'c-1', companyCode: 'C1', companyName: 'Firma Bir', sector: 'Üretim', assessmentId: 'a-1', assessmentStatus: 'draft', overallScore: null, maturityLevel: null, reportId: null, reportStatus: null, reportVersion: null, alerts: [{ type: 'no-summary', severity: 'medium' }] }],
+    pendingApprovals: [],
+    alerts: [{ type: 'no-summary', severity: 'medium', companyId: 'c-1', companyName: 'Firma Bir', assessmentId: 'a-1' }],
+  };
   const mockMain = makeMockEl('main');
   return {
     State: { _s: { permissions: ['companies.view', 'visits.view', 'assessments.view'], currentUser: { fullName: 'A', role: 'admin' }, currentRoute: 'dashboard' }, get: function (k) { return this._s[k]; }, set: function (k, v) { this._s[k] = v; } },
     Router: { navigate: function (h) { calls.push({ type: 'navigate', hash: h }); } },
     ApiClient: { get: function () { return Promise.resolve({ ok: true, database: 'connected' }); } },
-    CompaniesRepository: { list: function () { return Promise.resolve({ ok: true, items: [{ id: 'c-1', companyName: 'Firma Bir' }], total: 1 }); } },
-    VisitsRepository: { list: function () { return Promise.resolve({ ok: true, items: [{ id: 'v-1', companyId: 'c-1', visitDate: '2026-07-10', visitStatus: 'planned' }], total: 1 }); } },
-    AssessmentsRepository: {
-      list: function () { return Promise.resolve({ ok: true, items: assessments, total: assessments.length }); },
-      getSummary: function (id) { return Promise.resolve({ ok: true, data: summaries[id] || { calculated: false, overall: {} } }); },
-    },
+    DashboardRepository: { getPortfolio: function () { return Promise.resolve(payload); } },
     views: { Shell: { render: function (fn) { fn(mockMain); }, highlightNav: function () {} } },
   };
 }
 function withDash(app, cb) { const doc = buildMockDocument(); global.document = doc; new Function('window', readView('dashboard.view.js'))({ KPYApp: app }); return cb({ views: app.views, doc }); }
 
 describe('dashboard behavior — demo polish', () => {
-  test('shows no-summary note when nothing calculated', async () => {
+  test('renders portfolio table with company row', async () => {
     let d;
     withDash(dashApp({}), ({ views, doc }) => { d = doc; views.Dashboard.render(); });
     await flush();
-    assert.ok(d.getElementById('dashboard-no-summary-note'));
-    assert.equal(d.getElementById('dashboard-no-summary-note').getAttribute('role'), 'status');
+    const table = d.getElementById('portfolio-table');
+    assert.ok(table);
+    const tbody = findChild(table, n => n.tagName === 'TBODY');
+    assert.equal(tbody._children[0]._children[0].textContent, 'Firma Bir');
   });
 
-  test('hides no-summary note when a summary is calculated', async () => {
+  test('empty maturity distribution shows empty state', async () => {
     let d;
-    withDash(dashApp({ summaries: { 'a-1': { calculated: true, overall: { overallScore: 70, maturityLevel: 'optimized', completionRatio: 1 } } } }), ({ views, doc }) => { d = doc; views.Dashboard.render(); });
+    withDash(dashApp({}), ({ views, doc }) => { d = doc; views.Dashboard.render(); });
     await flush();
-    assert.equal(d.getElementById('dashboard-no-summary-note'), null);
+    assert.ok(d.getElementById('maturity-empty'));
   });
 
-  test('overview detail button navigates to assessments/:id', async () => {
+  test('portfolio detail button navigates to assessments/:id', async () => {
     let d; const calls = [];
     withDash(dashApp({ calls }), ({ views, doc }) => { d = doc; views.Dashboard.render(); });
     await flush();
-    const tbody = findChild(d.getElementById('assessment-overview-table'), n => n.tagName === 'TBODY');
+    const tbody = findChild(d.getElementById('portfolio-table'), n => n.tagName === 'TBODY');
     const row = tbody._children[0];
     fire(row._children[row._children.length - 1]._children[0], 'click');
     assert.ok(calls.some(c => c.hash === 'assessments/a-1'));
   });
 
-  test('recent visit detail button navigates to visits/:id', async () => {
-    let d; const calls = [];
-    withDash(dashApp({ calls }), ({ views, doc }) => { d = doc; views.Dashboard.render(); });
+  test('alerts panel renders alert for company', async () => {
+    let d;
+    withDash(dashApp({}), ({ views, doc }) => { d = doc; views.Dashboard.render(); });
     await flush();
-    const tbody = findChild(d.getElementById('recent-visits-table'), n => n.tagName === 'TBODY');
-    const row = tbody._children[0];
-    fire(row._children[row._children.length - 1]._children[0], 'click');
-    assert.ok(calls.some(c => c.hash === 'visits/v-1'));
+    assert.ok(d.getElementById('alerts-list'));
   });
 
   test('avg score KPI shows at most 1 decimal', async () => {
     let d;
-    withDash(dashApp({ assessments: [{ id: 'a-1', companyId: 'c-1', assessmentStatus: 'completed' }, { id: 'a-2', companyId: 'c-1', assessmentStatus: 'completed' }], summaries: { 'a-1': { calculated: true, overall: { overallScore: 66.6, maturityLevel: 'optimized' } }, 'a-2': { calculated: true, overall: { overallScore: 66.7, maturityLevel: 'optimized' } } } }), ({ views, doc }) => { d = doc; views.Dashboard.render(); });
+    const payload = {
+      ok: true,
+      totals: { companies: 2, activeCompanies: 2, assessments: 2, completedAssessments: 2, calculatedSummaries: 2, avgScore: 66.65, pendingReports: 0 },
+      maturityDistribution: { initial: 0, developing: 0, managed: 0, optimized: 2, leading: 0, unknown: 0 },
+      portfolio: [], pendingApprovals: [], alerts: [],
+    };
+    withDash(dashApp({ payload }), ({ views, doc }) => { d = doc; views.Dashboard.render(); });
     await flush();
     const v = d.getElementById('kpi-avg-score').textContent;
     assert.ok(v.indexOf('.') === -1 || v.split('.')[1].length <= 1, 'avg score must have ≤1 decimal: ' + v);

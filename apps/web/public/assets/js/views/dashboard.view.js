@@ -1,15 +1,23 @@
 (function () {
   'use strict';
 
+  // Yönetici (T-ERA) portföy kokpiti (Faz C).
+  // Tek çağrı: DashboardRepository.getPortfolio() → totals, olgunluk dağılımı,
+  // firma bazlı portföy, onay bekleyen raporlar, uyarılar. (Eski N+1 getSummary deseni kaldırıldı.)
+
   var ROLE_LABELS = { admin: 'Yönetici', field_expert: 'Saha Uzmanı', viewer: 'Görüntüleyici' };
   var A_STATUS_LABELS = { draft: 'Taslak', in_progress: 'Devam Ediyor', completed: 'Tamamlandı', approved: 'Onaylandı', archived: 'Arşivlendi' };
-  var V_STATUS_LABELS = { planned: 'Planlandı', in_progress: 'Devam Ediyor', completed: 'Tamamlandı', cancelled: 'İptal' };
   var MATURITY_LABELS = { initial: 'Başlangıç', developing: 'Gelişen', managed: 'Yönetilen', optimized: 'Optimize', leading: 'Lider' };
-
-  var COMPLETED_A_STATUSES = ['completed', 'approved'];
-  var RECENT_LIMIT = 5;
-  var LIST_LIMIT = 100;      // KPI hesabı için çekilen sayfa boyutu
-  var SUMMARY_SCAN = 50;     // özet taraması üst sınırı (N×getSummary maliyeti sınırlanır)
+  var MATURITY_ORDER = ['initial', 'developing', 'managed', 'optimized', 'leading'];
+  var MATURITY_COLOR = { initial: '#e05252', developing: '#e0952d', managed: '#d9c520', optimized: '#4aa3df', leading: '#00a19a' };
+  var REPORT_STATUS_LABELS = { draft: 'Taslak', generating: 'Üretiliyor', review: 'Onay bekliyor', approved: 'Onaylandı', failed: 'Başarısız', superseded: 'Eski sürüm' };
+  var ALERT_LABELS = {
+    'no-assessment': 'Değerlendirme yok',
+    'no-summary': 'Özet hesaplanmadı',
+    'low-score': 'Düşük olgunluk',
+    'pending-approval': 'Onay bekliyor',
+  };
+  var SEVERITY_CLASS = { high: 'badge-red', medium: 'badge-warning', info: 'badge-blue' };
 
   // ── Saf yardımcılar (test edilebilir) ──────────────────────────────────────
   function maturityLabel(level) {
@@ -17,47 +25,42 @@
     return MATURITY_LABELS[level] || level;
   }
 
-  function fmtRatio(v) {
-    if (v === null || v === undefined) return '—';
-    return '%' + Math.round(Number(v) * 100);
-  }
-
   function fmtScore(v) {
     if (v === null || v === undefined) return '—';
-    // Demo/okunabilirlik: skoru en fazla 1 ondalık göster.
     return String(Math.round(Number(v) * 10) / 10);
   }
 
-  function countByStatus(items, field, values) {
-    var set = {};
-    values.forEach(function (v) { set[v] = true; });
-    return (items || []).filter(function (it) { return set[it[field]]; }).length;
+  function assessmentStatusLabel(s) { return A_STATUS_LABELS[s] || s || '—'; }
+  function reportStatusLabel(s) { return s ? (REPORT_STATUS_LABELS[s] || s) : 'Rapor yok'; }
+  function alertLabel(type) { return ALERT_LABELS[type] || type; }
+
+  // Olgunluk dağılımını çubuk verisine dönüştürür (yüzde = en yüksek sayıya göre).
+  function maturityBarData(dist) {
+    dist = dist || {};
+    var max = 0;
+    MATURITY_ORDER.forEach(function (k) { if ((dist[k] || 0) > max) max = dist[k] || 0; });
+    return MATURITY_ORDER.map(function (k) {
+      var count = dist[k] || 0;
+      return {
+        level: k,
+        label: MATURITY_LABELS[k],
+        count: count,
+        pct: max > 0 ? Math.round((count / max) * 100) : 0,
+        color: MATURITY_COLOR[k],
+      };
+    });
   }
 
-  function computeSummaryStats(summaries) {
-    var calculatedCount = 0;
-    var scoreSum = 0;
-    var scoreN = 0;
-    var maturityCounts = {};
-    (summaries || []).forEach(function (data) {
-      if (!data || !data.calculated) return;
-      calculatedCount += 1;
-      var overall = data.overall || {};
-      if (overall.overallScore !== null && overall.overallScore !== undefined && isFinite(overall.overallScore)) {
-        scoreSum += Number(overall.overallScore);
-        scoreN += 1;
-      }
-      if (overall.maturityLevel) {
-        maturityCounts[overall.maturityLevel] = (maturityCounts[overall.maturityLevel] || 0) + 1;
-      }
-    });
-    var avgOverall = scoreN > 0 ? Math.round((scoreSum / scoreN) * 100) / 100 : null;
-    var commonMaturity = null;
-    var best = -1;
-    Object.keys(maturityCounts).forEach(function (k) {
-      if (maturityCounts[k] > best) { best = maturityCounts[k]; commonMaturity = k; }
-    });
-    return { calculatedCount: calculatedCount, avgOverall: avgOverall, commonMaturity: commonMaturity };
+  // totals payload'ından KPI değerlerini hazırlar (güvenli varsayılanlar).
+  function computeKpis(totals) {
+    totals = totals || {};
+    return {
+      companies: totals.companies != null ? String(totals.companies) : '—',
+      avgScore: totals.avgScore != null ? fmtScore(totals.avgScore) : '—',
+      pendingReports: totals.pendingReports != null ? String(totals.pendingReports) : '—',
+      completedAssessments: totals.completedAssessments != null ? String(totals.completedAssessments) : '—',
+      calculatedSummaries: totals.calculatedSummaries != null ? String(totals.calculatedSummaries) : '—',
+    };
   }
 
   function hasPerm(perms, p) { return (perms || []).indexOf(p) !== -1; }
@@ -74,7 +77,7 @@
       var header = document.createElement('div');
       header.className = 'page-header';
       var h1 = document.createElement('h1');
-      h1.textContent = 'KPY Intelligence Web';
+      h1.textContent = 'Portföy Kokpiti';
       header.appendChild(h1);
       var subtitle = document.createElement('p');
       subtitle.textContent = 'Kurumsal Performans Kıyaslama ve Karar Destek Sistemi';
@@ -84,7 +87,7 @@
       if (user) {
         var welcomeCard = document.createElement('div');
         welcomeCard.className = 'card';
-        welcomeCard.style.marginBottom = '24px';
+        welcomeCard.style.marginBottom = '20px';
         var welcomeBody = document.createElement('div');
         welcomeBody.className = 'card-body';
         var welcomeText = document.createElement('p');
@@ -107,149 +110,96 @@
       statusGrid.appendChild(buildSystemStatusCard());
       content.appendChild(statusGrid);
 
+      if (!hasPerm(permissions, 'assessments.view')) {
+        // Portföyü göremeyen roller için yalnız sistem durumu gösterilir.
+        var footerNoPerm = main.querySelector('.app-footer');
+        main.insertBefore(content, footerNoPerm);
+        return;
+      }
+
       // KPI kartları
       var kpiGrid = document.createElement('div');
       kpiGrid.className = 'grid-auto';
       kpiGrid.id = 'dashboard-kpi-grid';
-      kpiGrid.style.marginBottom = '28px';
-
-      if (hasPerm(permissions, 'companies.view')) {
-        kpiGrid.appendChild(buildKpiCard('kpi-companies-total', 'Toplam Firma', 'teal', 'Kayıtlı firmalar', 'building'));
-        kpiGrid.appendChild(buildKpiCard('kpi-companies-active', 'Aktif Firma', 'teal', 'Arşivlenmemiş', 'building'));
-      }
-      if (hasPerm(permissions, 'visits.view')) {
-        kpiGrid.appendChild(buildKpiCard('kpi-visits-total', 'Toplam Ziyaret', 'navy', 'Aktif ziyaretler', 'calendar'));
-        kpiGrid.appendChild(buildKpiCard('kpi-visits-planned', 'Planlanan Ziyaret', 'navy', 'planned', 'calendar'));
-        kpiGrid.appendChild(buildKpiCard('kpi-visits-completed', 'Tamamlanan Ziyaret', 'navy', 'completed', 'check'));
-      }
-      if (hasPerm(permissions, 'assessments.view')) {
-        kpiGrid.appendChild(buildKpiCard('kpi-assessments-total', 'Toplam Değerlendirme', 'teal', 'Aktif değerlendirmeler', 'check'));
-        kpiGrid.appendChild(buildKpiCard('kpi-assessments-completed', 'Tamamlanan Değerlendirme', 'teal', 'completed + approved', 'check'));
-        kpiGrid.appendChild(buildKpiCard('kpi-summaries-count', 'Hesaplanmış Özet', 'navy', 'İlk ' + SUMMARY_SCAN + ' taranır', 'layers'));
-        kpiGrid.appendChild(buildKpiCard('kpi-avg-score', 'Ortalama Skor', 'navy', '0–100', 'chart'));
-        kpiGrid.appendChild(buildKpiCard('kpi-common-maturity', 'En Yaygın Olgunluk', 'navy', 'Taranan özetler', 'award'));
-      }
+      kpiGrid.style.marginBottom = '24px';
+      kpiGrid.appendChild(buildKpiCard('kpi-companies-total', 'Portföydeki Firma', 'teal', 'Aktif firmalar', 'building'));
+      kpiGrid.appendChild(buildKpiCard('kpi-avg-score', 'Ortalama Skor', 'navy', '0–100', 'chart'));
+      kpiGrid.appendChild(buildKpiCard('kpi-completed-assessments', 'Tamamlanan Değerlendirme', 'teal', 'completed + approved', 'check'));
+      kpiGrid.appendChild(buildKpiCard('kpi-pending-reports', 'Onay Bekleyen Rapor', 'navy', 'İncelemede', 'clock'));
+      kpiGrid.appendChild(buildKpiCard('kpi-calculated', 'Hesaplanmış Özet', 'navy', 'Skorlanmış firmalar', 'layers'));
       content.appendChild(kpiGrid);
 
-      if (hasPerm(permissions, 'assessments.view')) {
-        content.appendChild(buildOverviewSection());
-      }
-      if (hasPerm(permissions, 'visits.view')) {
-        content.appendChild(buildRecentVisitsSection());
-      }
+      // Olgunluk dağılımı + onay/uyarı panelleri
+      content.appendChild(buildMaturitySection());
+
+      var panels = document.createElement('div');
+      panels.className = 'grid-2';
+      panels.style.marginBottom = '20px';
+      panels.appendChild(buildPendingSection());
+      panels.appendChild(buildAlertsSection());
+      content.appendChild(panels);
+
+      // Portföy tablosu
+      content.appendChild(buildPortfolioSection());
 
       var footer = main.querySelector('.app-footer');
       main.insertBefore(content, footer);
 
-      loadData(permissions);
+      loadPortfolio();
     });
   }
 
-  function loadData(permissions) {
-    var companiesDone = hasPerm(permissions, 'companies.view')
-      ? loadCompanies(permissions)
-      : Promise.resolve({});
-    companiesDone.then(function (ctx) {
-      var companyMap = (ctx && ctx.companyMap) || {};
-      if (hasPerm(permissions, 'visits.view')) loadVisits(companyMap);
-      if (hasPerm(permissions, 'assessments.view')) loadAssessments(companyMap);
-    });
-  }
+  // ── Veri yükleme (tek çağrı) ────────────────────────────────────────────────
+  function loadPortfolio() {
+    window.KPYApp.DashboardRepository.getPortfolio().then(function (res) {
+      if (!res || !res.ok) {
+        setText('kpi-companies-total', 'N/A');
+        setText('kpi-avg-score', 'N/A');
+        setText('kpi-completed-assessments', 'N/A');
+        setText('kpi-pending-reports', 'N/A');
+        setText('kpi-calculated', 'N/A');
+        renderListError('portfolio-body', (res && res.error) || 'Portföy verisi yüklenemedi.');
+        renderListError('pending-body', 'Yüklenemedi.');
+        renderListError('alerts-body', 'Yüklenemedi.');
+        renderMaturityError();
+        return;
+      }
+      var kpis = computeKpis(res.totals);
+      setText('kpi-companies-total', kpis.companies);
+      setText('kpi-avg-score', kpis.avgScore);
+      setText('kpi-completed-assessments', kpis.completedAssessments);
+      setText('kpi-pending-reports', kpis.pendingReports);
+      setText('kpi-calculated', kpis.calculatedSummaries);
 
-  // ── Companies ────────────────────────────────────────────────────────────────
-  function loadCompanies(permissions) {
-    var opts = { limit: 500 };
-    var hasArchive = hasPerm(permissions, 'companies.archive');
-    if (hasArchive) opts.includeArchived = 'true';
-    return window.KPYApp.CompaniesRepository.list(opts).then(function (res) {
-      var items = (res && res.ok && (res.items || res.companies)) || [];
-      var companyMap = {};
-      items.forEach(function (c) { companyMap[c.id] = c.companyName || c.companyCode || c.id; });
-      var total = (res && typeof res.total === 'number') ? res.total : items.length;
-      var active = hasArchive
-        ? items.filter(function (c) { return !c.isArchived; }).length
-        : total;
-      setText('kpi-companies-total', (res && res.ok) ? String(total) : 'N/A');
-      setText('kpi-companies-active', (res && res.ok) ? String(active) : 'N/A');
-      return { companyMap: companyMap };
+      renderMaturity(res.maturityDistribution);
+      renderPending(res.pendingApprovals || []);
+      renderAlerts(res.alerts || []);
+      renderPortfolio(res.portfolio || []);
     }).catch(function () {
       setText('kpi-companies-total', 'N/A');
-      setText('kpi-companies-active', 'N/A');
-      return { companyMap: {} };
+      setText('kpi-avg-score', 'N/A');
+      renderListError('portfolio-body', 'Sunucuya ulaşılamadı.');
+      renderListError('pending-body', 'Sunucuya ulaşılamadı.');
+      renderListError('alerts-body', 'Sunucuya ulaşılamadı.');
+      renderMaturityError();
     });
   }
 
-  // ── Visits ───────────────────────────────────────────────────────────────────
-  function loadVisits(companyMap) {
-    return window.KPYApp.VisitsRepository.list({ limit: LIST_LIMIT }).then(function (res) {
-      if (!res || !res.ok) {
-        setText('kpi-visits-total', 'N/A');
-        renderListError('recent-visits-body', (res && res.error) || 'Ziyaretler yüklenemedi.');
-        return;
-      }
-      var items = res.items || [];
-      var total = typeof res.total === 'number' ? res.total : items.length;
-      setText('kpi-visits-total', String(total));
-      setText('kpi-visits-planned', String(countByStatus(items, 'visitStatus', ['planned'])));
-      setText('kpi-visits-completed', String(countByStatus(items, 'visitStatus', ['completed'])));
-      renderRecentVisits(items.slice(0, RECENT_LIMIT), companyMap);
-    }).catch(function () {
-      setText('kpi-visits-total', 'N/A');
-      renderListError('recent-visits-body', 'Sunucuya ulaşılamadı.');
-    });
-  }
-
-  // ── Assessments + Summaries ──────────────────────────────────────────────────
-  function loadAssessments(companyMap) {
-    return window.KPYApp.AssessmentsRepository.list({ limit: LIST_LIMIT }).then(function (res) {
-      if (!res || !res.ok) {
-        setText('kpi-assessments-total', 'N/A');
-        renderListError('assessment-overview-body', (res && res.error) || 'Değerlendirmeler yüklenemedi.');
-        return;
-      }
-      var items = res.items || [];
-      var total = typeof res.total === 'number' ? res.total : items.length;
-      setText('kpi-assessments-total', String(total));
-      setText('kpi-assessments-completed', String(countByStatus(items, 'assessmentStatus', COMPLETED_A_STATUSES)));
-
-      var scan = items.slice(0, SUMMARY_SCAN);
-      var repo = window.KPYApp.AssessmentsRepository;
-      var promises = scan.map(function (a) {
-        return repo.getSummary(a.id).then(function (sRes) {
-          return (sRes && (sRes.ok || sRes.success) && sRes.data) ? sRes.data : null;
-        }).catch(function () { return null; });
-      });
-
-      return Promise.all(promises).then(function (summaries) {
-        var byId = {};
-        scan.forEach(function (a, i) { byId[a.id] = summaries[i]; });
-        var stats = computeSummaryStats(summaries);
-        setText('kpi-summaries-count', String(stats.calculatedCount));
-        setText('kpi-avg-score', stats.avgOverall === null ? '—' : fmtScore(stats.avgOverall));
-        setText('kpi-common-maturity', stats.commonMaturity ? maturityLabel(stats.commonMaturity) : 'Henüz belirlenmedi');
-        renderOverview(items.slice(0, RECENT_LIMIT), byId, companyMap, stats.calculatedCount);
-      });
-    }).catch(function () {
-      setText('kpi-assessments-total', 'N/A');
-      renderListError('assessment-overview-body', 'Sunucuya ulaşılamadı.');
-    });
-  }
-
-  // ── Overview section ─────────────────────────────────────────────────────────
-  function buildOverviewSection() {
+  // ── Olgunluk dağılımı ────────────────────────────────────────────────────────
+  function buildMaturitySection() {
     var card = document.createElement('div');
     card.className = 'card';
-    card.id = 'assessment-overview';
+    card.id = 'maturity-section';
     card.style.marginBottom = '20px';
     var h = document.createElement('div');
     h.className = 'card-header';
     var t = document.createElement('h3');
-    t.textContent = 'Değerlendirme Özeti';
+    t.textContent = 'Olgunluk Dağılımı';
     h.appendChild(t);
     card.appendChild(h);
     var body = document.createElement('div');
     body.className = 'card-body';
-    body.id = 'assessment-overview-body';
+    body.id = 'maturity-body';
     body.setAttribute('aria-busy', 'true');
     var p = document.createElement('p');
     p.textContent = 'Yükleniyor…';
@@ -258,89 +208,70 @@
     return card;
   }
 
-  function renderOverview(items, summaryById, companyMap, calculatedCount) {
-    var body = document.getElementById('assessment-overview-body');
+  function renderMaturity(dist) {
+    var body = document.getElementById('maturity-body');
     if (!body) return;
     body.innerHTML = '';
     body.setAttribute('aria-busy', 'false');
-
-    if (!items.length) {
-      appendEmpty(body, 'assessment-overview-empty', 'Henüz değerlendirme kaydı yok.');
+    var bars = maturityBarData(dist);
+    var total = bars.reduce(function (s, b) { return s + b.count; }, 0);
+    if (total === 0) {
+      appendEmpty(body, 'maturity-empty', 'Henüz hesaplanmış olgunluk verisi yok.');
       return;
     }
-
-    // Değerlendirme var ama hiçbiri hesaplanmamışsa kullanıcıyı yönlendir.
-    if (calculatedCount === 0) {
-      var note = document.createElement('p');
-      note.id = 'dashboard-no-summary-note';
-      note.setAttribute('role', 'status');
-      note.style.cssText = 'color:var(--gray-500);margin:0 0 12px;font-size:13px;';
-      note.textContent = 'Henüz hesaplanmış değerlendirme özeti yok.';
-      body.appendChild(note);
-    }
-
     var wrap = document.createElement('div');
-    wrap.style.overflowX = 'auto';
-    var table = document.createElement('table');
-    table.className = 'data-table';
-    table.id = 'assessment-overview-table';
-    var thead = document.createElement('thead');
-    var hrow = document.createElement('tr');
-    ['Firma', 'Durum', 'Skor', 'Olgunluk', 'Tamamlanma', ''].forEach(function (c) {
-      var th = document.createElement('th');
-      th.textContent = c;
-      hrow.appendChild(th);
+    wrap.className = 'maturity-bars';
+    wrap.id = 'maturity-bars';
+    bars.forEach(function (b) {
+      var row = document.createElement('div');
+      row.className = 'maturity-row';
+
+      var lbl = document.createElement('span');
+      lbl.className = 'maturity-label';
+      lbl.textContent = b.label;
+      row.appendChild(lbl);
+
+      var track = document.createElement('div');
+      track.className = 'maturity-track';
+      var fill = document.createElement('div');
+      fill.className = 'maturity-fill';
+      fill.style.width = b.pct + '%';
+      fill.style.background = b.color;
+      track.appendChild(fill);
+      row.appendChild(track);
+
+      var cnt = document.createElement('span');
+      cnt.className = 'maturity-count';
+      cnt.textContent = String(b.count);
+      row.appendChild(cnt);
+
+      wrap.appendChild(row);
     });
-    thead.appendChild(hrow);
-    table.appendChild(thead);
-    var tbody = document.createElement('tbody');
-
-    items.forEach(function (a) {
-      var data = summaryById ? summaryById[a.id] : null;
-      var overall = (data && data.overall) || {};
-      var calculated = data && data.calculated;
-      var tr = document.createElement('tr');
-      tr.setAttribute('data-assessment-id', String(a.id));
-
-      appendCell(tr, companyMap[a.companyId] || a.companyId || '—');
-      appendCell(tr, A_STATUS_LABELS[a.assessmentStatus] || a.assessmentStatus || '—');
-      appendCell(tr, calculated ? fmtScore(overall.overallScore) : 'Henüz hesaplanmadı');
-      appendCell(tr, calculated ? maturityLabel(overall.maturityLevel) : '—');
-      appendCell(tr, calculated ? fmtRatio(overall.completionRatio) : '—');
-
-      var actCell = document.createElement('td');
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn-outline btn-sm';
-      btn.setAttribute('data-action', 'view-assessment');
-      btn.textContent = 'Detaya git';
-      btn.addEventListener('click', function () {
-        window.KPYApp.Router.navigate('assessments/' + a.id);
-      });
-      actCell.appendChild(btn);
-      tr.appendChild(actCell);
-
-      tbody.appendChild(tr);
-    });
-    table.appendChild(tbody);
-    wrap.appendChild(table);
     body.appendChild(wrap);
   }
 
-  // ── Recent visits section ─────────────────────────────────────────────────────
-  function buildRecentVisitsSection() {
+  function renderMaturityError() {
+    var body = document.getElementById('maturity-body');
+    if (!body) return;
+    body.innerHTML = '';
+    body.setAttribute('aria-busy', 'false');
+    appendEmpty(body, 'maturity-empty', 'Olgunluk verisi yüklenemedi.');
+  }
+
+  // ── Onay bekleyen raporlar ─────────────────────────────────────────────────
+  function buildPendingSection() {
     var card = document.createElement('div');
     card.className = 'card';
-    card.id = 'recent-visits';
+    card.id = 'pending-section';
     var h = document.createElement('div');
     h.className = 'card-header';
     var t = document.createElement('h3');
-    t.textContent = 'Son Ziyaretler';
+    t.textContent = 'Onay Bekleyen Raporlar';
     h.appendChild(t);
     card.appendChild(h);
     var body = document.createElement('div');
     body.className = 'card-body';
-    body.id = 'recent-visits-body';
+    body.id = 'pending-body';
     body.setAttribute('aria-busy', 'true');
     var p = document.createElement('p');
     p.textContent = 'Yükleniyor…';
@@ -349,25 +280,152 @@
     return card;
   }
 
-  function renderRecentVisits(items, companyMap) {
-    var body = document.getElementById('recent-visits-body');
+  function renderPending(items) {
+    var body = document.getElementById('pending-body');
     if (!body) return;
     body.innerHTML = '';
     body.setAttribute('aria-busy', 'false');
-
     if (!items.length) {
-      appendEmpty(body, 'recent-visits-empty', 'Henüz ziyaret kaydı yok.');
+      appendEmpty(body, 'pending-empty', 'Onay bekleyen rapor yok.');
       return;
     }
+    var list = document.createElement('ul');
+    list.className = 'panel-list';
+    list.id = 'pending-list';
+    items.forEach(function (it) {
+      var li = document.createElement('li');
+      li.className = 'panel-list-item';
 
+      var info = document.createElement('div');
+      var name = document.createElement('div');
+      name.className = 'panel-item-title';
+      name.textContent = it.companyName || it.companyId || '—';
+      info.appendChild(name);
+      var meta = document.createElement('div');
+      meta.className = 'panel-item-meta';
+      meta.textContent = 'Sürüm v' + (it.version != null ? it.version : '—');
+      info.appendChild(meta);
+      li.appendChild(info);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-outline btn-sm';
+      btn.textContent = 'İncele';
+      btn.addEventListener('click', function () {
+        window.KPYApp.Router.navigate('assessments/' + it.assessmentId);
+      });
+      li.appendChild(btn);
+
+      list.appendChild(li);
+    });
+    body.appendChild(list);
+  }
+
+  // ── Uyarılar ─────────────────────────────────────────────────────────────────
+  function buildAlertsSection() {
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'alerts-section';
+    var h = document.createElement('div');
+    h.className = 'card-header';
+    var t = document.createElement('h3');
+    t.textContent = 'Uyarılar';
+    h.appendChild(t);
+    card.appendChild(h);
+    var body = document.createElement('div');
+    body.className = 'card-body';
+    body.id = 'alerts-body';
+    body.setAttribute('aria-busy', 'true');
+    var p = document.createElement('p');
+    p.textContent = 'Yükleniyor…';
+    body.appendChild(p);
+    card.appendChild(body);
+    return card;
+  }
+
+  function renderAlerts(items) {
+    var body = document.getElementById('alerts-body');
+    if (!body) return;
+    body.innerHTML = '';
+    body.setAttribute('aria-busy', 'false');
+    if (!items.length) {
+      appendEmpty(body, 'alerts-empty', 'Aktif uyarı yok. Portföy sağlıklı görünüyor.');
+      return;
+    }
+    var list = document.createElement('ul');
+    list.className = 'panel-list';
+    list.id = 'alerts-list';
+    items.forEach(function (a) {
+      var li = document.createElement('li');
+      li.className = 'panel-list-item';
+
+      var info = document.createElement('div');
+      var name = document.createElement('div');
+      name.className = 'panel-item-title';
+      name.textContent = a.companyName || a.companyId || '—';
+      info.appendChild(name);
+      var badge = document.createElement('span');
+      badge.className = 'badge ' + (SEVERITY_CLASS[a.severity] || 'badge-info');
+      badge.textContent = alertLabel(a.type);
+      info.appendChild(badge);
+      li.appendChild(info);
+
+      if (a.assessmentId) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-outline btn-sm';
+        btn.textContent = 'Git';
+        btn.addEventListener('click', function () {
+          window.KPYApp.Router.navigate('assessments/' + a.assessmentId);
+        });
+        li.appendChild(btn);
+      }
+
+      list.appendChild(li);
+    });
+    body.appendChild(list);
+  }
+
+  // ── Portföy tablosu ──────────────────────────────────────────────────────────
+  function buildPortfolioSection() {
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'portfolio-section';
+    card.style.marginBottom = '20px';
+    var h = document.createElement('div');
+    h.className = 'card-header';
+    var t = document.createElement('h3');
+    t.textContent = 'Firma Portföyü';
+    h.appendChild(t);
+    card.appendChild(h);
+    var body = document.createElement('div');
+    body.className = 'card-body';
+    body.id = 'portfolio-body';
+    body.setAttribute('aria-busy', 'true');
+    var p = document.createElement('p');
+    p.textContent = 'Yükleniyor…';
+    body.appendChild(p);
+    card.appendChild(body);
+    return card;
+  }
+
+  function renderPortfolio(items) {
+    var body = document.getElementById('portfolio-body');
+    if (!body) return;
+    body.innerHTML = '';
+    body.setAttribute('aria-busy', 'false');
+    if (!items.length) {
+      appendEmpty(body, 'portfolio-empty', 'Portföyde firma yok.');
+      return;
+    }
     var wrap = document.createElement('div');
     wrap.style.overflowX = 'auto';
     var table = document.createElement('table');
     table.className = 'data-table';
-    table.id = 'recent-visits-table';
+    table.id = 'portfolio-table';
     var thead = document.createElement('thead');
     var hrow = document.createElement('tr');
-    ['Firma', 'Tarih', 'Durum', ''].forEach(function (c) {
+    ['Firma', 'Sektör', 'Durum', 'Skor', 'Olgunluk', 'Rapor', 'Uyarı', ''].forEach(function (c) {
       var th = document.createElement('th');
       th.textContent = c;
       hrow.appendChild(th);
@@ -376,23 +434,41 @@
     table.appendChild(thead);
     var tbody = document.createElement('tbody');
 
-    items.forEach(function (v) {
+    items.forEach(function (row) {
       var tr = document.createElement('tr');
-      tr.setAttribute('data-visit-id', String(v.id));
-      appendCell(tr, companyMap[v.companyId] || v.companyId || '—');
-      appendCell(tr, v.visitDate || '—');
-      appendCell(tr, V_STATUS_LABELS[v.visitStatus] || v.visitStatus || '—');
+      tr.setAttribute('data-company-id', String(row.companyId));
+
+      appendCell(tr, row.companyName || row.companyCode || '—');
+      appendCell(tr, row.sector || '—');
+      appendCell(tr, row.assessmentId ? assessmentStatusLabel(row.assessmentStatus) : 'Değerlendirme yok');
+      appendCell(tr, row.overallScore != null ? fmtScore(row.overallScore) : '—');
+      appendCell(tr, row.maturityLevel ? maturityLabel(row.maturityLevel) : '—');
+      appendCell(tr, reportStatusLabel(row.reportStatus));
+
+      // Uyarı rozetleri
+      var alertCell = document.createElement('td');
+      (row.alerts || []).forEach(function (a) {
+        var badge = document.createElement('span');
+        badge.className = 'badge ' + (SEVERITY_CLASS[a.severity] || 'badge-blue');
+        badge.style.marginRight = '4px';
+        badge.textContent = alertLabel(a.type);
+        alertCell.appendChild(badge);
+      });
+      if (!(row.alerts || []).length) alertCell.textContent = '—';
+      tr.appendChild(alertCell);
+
       var actCell = document.createElement('td');
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-outline btn-sm';
-      btn.setAttribute('data-action', 'view-visit');
-      btn.textContent = 'Detay';
+      btn.textContent = row.assessmentId ? 'Detaya git' : 'Firma';
       btn.addEventListener('click', function () {
-        window.KPYApp.Router.navigate('visits/' + v.id);
+        if (row.assessmentId) window.KPYApp.Router.navigate('assessments/' + row.assessmentId);
+        else window.KPYApp.Router.navigate('companies/' + row.companyId);
       });
       actCell.appendChild(btn);
       tr.appendChild(actCell);
+
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
@@ -439,10 +515,9 @@
   var KPI_ICONS = {
     building: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
-    calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
     chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>',
     layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></svg>',
-    award: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="6"/><path d="M8.2 13.9 7 22l5-3 5 3-1.2-8.1"/></svg>'
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
   };
 
   function buildKpiCard(id, label, color, sub, iconKey) {
@@ -537,9 +612,11 @@
   // Test edilebilir saf yardımcılar.
   window.KPYApp.views.Dashboard.helpers = {
     maturityLabel: maturityLabel,
-    fmtRatio: fmtRatio,
     fmtScore: fmtScore,
-    countByStatus: countByStatus,
-    computeSummaryStats: computeSummaryStats,
+    assessmentStatusLabel: assessmentStatusLabel,
+    reportStatusLabel: reportStatusLabel,
+    alertLabel: alertLabel,
+    maturityBarData: maturityBarData,
+    computeKpis: computeKpis,
   };
 })();

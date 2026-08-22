@@ -286,17 +286,23 @@ describe('Views consume items-shaped companies response', () => {
     assert.ok(link, 'assessment row must show company name resolved from items');
   });
 
-  test('dashboard company KPIs use items total/active', async () => {
+  test('dashboard company KPI uses portfolio totals', async () => {
     let d;
     const app = baseApp({
-      CompaniesRepository: companiesRepo([{ id: 'c-1', companyName: 'A', isArchived: false }, { id: 'c-2', companyName: 'B', isArchived: true }]),
-      VisitsRepository: { list: function () { return Promise.resolve({ ok: true, items: [], total: 0 }); } },
-      AssessmentsRepository: { list: function () { return Promise.resolve({ ok: true, items: [], total: 0 }); }, getSummary: function () { return Promise.resolve({ ok: true, data: { calculated: false, overall: {} } }); } },
+      DashboardRepository: {
+        getPortfolio: function () {
+          return Promise.resolve({
+            ok: true,
+            totals: { companies: 2, activeCompanies: 2, assessments: 0, completedAssessments: 0, calculatedSummaries: 0, avgScore: null, pendingReports: 0 },
+            maturityDistribution: { initial: 0, developing: 0, managed: 0, optimized: 0, leading: 0, unknown: 0 },
+            portfolio: [], pendingApprovals: [], alerts: [],
+          });
+        },
+      },
     });
     withView('dashboard.view.js', app, ({ views, doc }) => { d = doc; views.Dashboard.render(); });
     await flush();
     assert.equal(d.getElementById('kpi-companies-total').textContent, '2');
-    assert.equal(d.getElementById('kpi-companies-active').textContent, '1');
   });
 });
 
