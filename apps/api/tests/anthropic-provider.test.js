@@ -394,7 +394,7 @@ test('EK-2. Geçersiz timeoutMs/maxOutputTokens güvenli varsayılana düşer', 
   let req;
   const p = providerWith(async (request) => { req = request; return textResponse(makeReport()); }, { maxOutputTokens: 'abc', timeoutMs: -5 });
   await p.generateStructuredReport(makeSnapshot(), {});
-  assert.equal(req.max_tokens, 5000); // varsayılan
+  assert.equal(req.max_tokens, 8000); // varsayılan
 });
 
 test('EK-3. Public schema build çağrılar arası kirlenmez', async () => {

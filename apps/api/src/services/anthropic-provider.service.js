@@ -51,7 +51,7 @@ const {
 const PROVIDER_NAME = 'anthropic';
 const DEFAULT_TIMEOUT_MS = 30000;
 // max_tokens kesilme (truncation) ihtimalini azaltmak için makul ama sınırlı varsayılan.
-const DEFAULT_MAX_OUTPUT_TOKENS = 5000;
+const DEFAULT_MAX_OUTPUT_TOKENS = 8000;
 // Otomatik retry İSTEMİYORUZ: hem client kurulumunda hem istek seviyesinde bu değer verilir.
 const NO_RETRIES = 0;
 

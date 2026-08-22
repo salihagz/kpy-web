@@ -225,8 +225,11 @@ test('39. default provider is mock (offline)', () => {
 test('40. anthropic without key → CONFIGURATION_REQUIRED', () => {
   assert.throws(() => createExpertProvider({ providerName: 'anthropic', apiKey: '', modelName: '' }), (e) => String(e.code).includes('EXPERT_PROVIDER_CONFIGURATION_REQUIRED'));
 });
-test('41. anthropic with key but no client → CONFIGURATION_REQUIRED (no live call)', () => {
-  assert.throws(() => createExpertProvider({ providerName: 'anthropic', apiKey: 'k', modelName: 'm' }), (e) => String(e.code).includes('EXPERT_PROVIDER_CONFIGURATION_REQUIRED'));
+test('41. anthropic with key+model → canlı provider döner (oluşturmada ağ çağrısı yok)', () => {
+  const p = createExpertProvider({ providerName: 'anthropic', apiKey: 'k', modelName: 'm' });
+  assert.equal(p.name, 'anthropic');
+  assert.equal(p.modelName, 'm');
+  assert.equal(typeof p.generateExpertAnalysis, 'function');
 });
 test('42. unknown provider → UNSUPPORTED', () => {
   assert.throws(() => createExpertProvider({ providerName: 'llama' }), (e) => String(e.code).includes('EXPERT_PROVIDER_UNSUPPORTED'));

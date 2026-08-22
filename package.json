@@ -32,6 +32,7 @@
     "test:ai-report-anthropic-schema": "node --test apps/api/tests/ai-report-anthropic-schema.test.js",
     "test:kpy-report-prompt": "node --test apps/api/tests/kpy-corporate-performance-prompt.test.js",
     "test:anthropic-provider": "node --test apps/api/tests/anthropic-provider.test.js",
+    "test:anthropic-expert-provider": "node --test apps/api/tests/anthropic-expert-provider.test.js",
     "test:sector-research": "node --test apps/api/tests/sector-research.test.js",
     "test:ai-report-quality": "node --test apps/api/tests/ai-report-quality-evaluator.test.js",
     "test:anthropic-smoke-support": "node --test apps/api/tests/anthropic-smoke-support.test.js",

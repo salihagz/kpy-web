@@ -26,7 +26,7 @@ const KNOWN_EXTERNAL_PROVIDERS = Object.freeze(['anthropic', 'openai', 'gemini']
 const IMPLEMENTED_EXTERNAL_PROVIDERS = Object.freeze(['anthropic']);
 
 const DEFAULT_TIMEOUT_MS = 30000;
-const DEFAULT_MAX_OUTPUT_TOKENS = 5000;
+const DEFAULT_MAX_OUTPUT_TOKENS = 8000;
 
 function _err(code, message) {
   const e = new Error(message);

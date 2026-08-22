@@ -18,6 +18,7 @@ const { createMockExpertProvider } = require('./mock-expert-analysis.service');
 const KNOWN_EXTERNAL = Object.freeze(['anthropic', 'openai', 'gemini']);
 
 function _err(code, message) { const e = new Error(message); e.code = code; return e; }
+function _intOr(v, f) { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 ? n : f; }
 
 function createExpertProvider(options = {}) {
   // Doğrudan enjekte edilen provider (orchestrator testleri / gelecekteki gerçek bağlama).
@@ -29,7 +30,7 @@ function createExpertProvider(options = {}) {
   const config = {
     modelName: options.modelName || process.env.AI_MODEL || '',
     apiKey: options.apiKey || process.env.AI_API_KEY || '',
-    timeoutMs: Number.isFinite(options.timeoutMs) ? options.timeoutMs : 30000,
+    timeoutMs: Number.isFinite(options.timeoutMs) ? options.timeoutMs : _intOr(process.env.AI_REPORT_TIMEOUT_MS, 120000),
   };
 
   if (providerName === 'mock') {
@@ -49,8 +50,16 @@ function createExpertProvider(options = {}) {
         generateExpertAnalysis: (snapshot, genOpts) => options.expertClient.generateExpertAnalysis(snapshot, genOpts),
       };
     }
-    throw _err('EXPERT_PROVIDER_CONFIGURATION_REQUIRED',
-      'anthropic uzman analizi için canlı istemci yapılandırılmadı; bu ortamda canlı çağrı yapılmaz.');
+    // Canlı Claude uzman sağlayıcısı (Messages API + yapılandırılmış çıktı + grounding enforce).
+    // eslint-disable-next-line global-require
+    const { createAnthropicExpertProvider } = require('./anthropic-expert-provider.service');
+    return createAnthropicExpertProvider({
+      apiKey: config.apiKey,
+      modelName: config.modelName,
+      timeoutMs: config.timeoutMs,
+      maxOutputTokens: _intOr(process.env.AI_REPORT_MAX_OUTPUT_TOKENS, 8000),
+      createClient: options.createClient,
+    });
   }
 
   if (KNOWN_EXTERNAL.includes(providerName)) {
