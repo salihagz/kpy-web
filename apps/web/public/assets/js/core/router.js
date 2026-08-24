@@ -42,7 +42,8 @@
       if (mustChangePassword) {
         if (route !== 'change-password') targetRoute = 'change-password';
       } else if (route === 'setup' || route === 'login' || route === 'change-password') {
-        targetRoute = 'dashboard';
+        // Firma kullanıcısının anasayfası portal; diğerleri dashboard.
+        targetRoute = (user && user.role === 'company_user') ? 'portal' : 'dashboard';
       }
     } else {
       _navigating = false;

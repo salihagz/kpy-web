@@ -42,6 +42,17 @@
     if (loader) loader.style.display = 'none';
   }
 
+  // Firma portal kullanıcısı mı? Admin ekranlarından portala yönlendirmek için.
+  function isCompanyUser() {
+    var u = window.KPYApp.State.get('currentUser');
+    return !!(u && u.role === 'company_user');
+  }
+  // Admin route'una giren firma kullanıcısını portala yollar (true = yönlendirildi).
+  function redirectCompanyUser() {
+    if (isCompanyUser()) { window.KPYApp.Router.navigate('portal'); return true; }
+    return false;
+  }
+
   function registerRoutes() {
     var R = window.KPYApp.Router;
     var V = window.KPYApp.views;
@@ -49,9 +60,20 @@
     R.register('setup', function () { V.Bootstrap.render(); });
     R.register('login', function () { V.Login.render(); });
     R.register('change-password', function () { V.ChangePassword.render(); });
-    R.register('dashboard', function () { V.Dashboard.render(); });
+
+    // Firma portalı (yalnız company_user). Diğer roller dashboard'a yönlendirilir.
+    R.register('portal', function () {
+      if (!isCompanyUser()) { window.KPYApp.Router.navigate('dashboard'); return; }
+      V.Portal.render();
+    });
+
+    R.register('dashboard', function () {
+      if (redirectCompanyUser()) return;
+      V.Dashboard.render();
+    });
 
     R.register('companies', function () {
+      if (redirectCompanyUser()) return;
       var hash = R.currentHash();
       var parts = hash.split('/');
       if (parts.length >= 2 && parts[1]) {
@@ -62,6 +84,7 @@
     });
 
     R.register('visits', function () {
+      if (redirectCompanyUser()) return;
       var hash = R.currentHash();
       var parts = hash.split('/');
       if (parts.length >= 2 && parts[1]) {
@@ -72,6 +95,7 @@
     });
 
     R.register('assessments', function () {
+      if (redirectCompanyUser()) return;
       var hash = R.currentHash();
       var parts = hash.split('/');
       // Yazdırma alt yolu: assessments/:aid/ai-reports/:rid/print
@@ -85,9 +109,13 @@
       }
     });
 
-    R.register('users', function () { V.Users.render(); });
+    R.register('users', function () {
+      if (redirectCompanyUser()) return;
+      V.Users.render();
+    });
 
     R.register('404', function () {
+      if (isCompanyUser()) { V.Portal.render(); return; }
       V.Dashboard.render();
     });
   }
