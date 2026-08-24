@@ -62,6 +62,7 @@
     "test:dual-score-view": "node --test apps/web/tests/assessment-dual-score.view.test.js",
     "demo:prepare-ai-report": "node scripts/prepare-ai-report-demo.js",
     "demo:prepare-kpy-pilot": "node scripts/prepare-kpy-pilot-demo.js",
+    "demo:prepare-portfolio": "node scripts/prepare-portfolio-demo.js",
     "test:visit-service": "node --test apps/api/tests/visit.service.test.js",
     "test:visits-api": "node --test apps/api/tests/visits.api.test.js",
     "test:assessment-service": "node --test apps/api/tests/assessment.service.test.js",
