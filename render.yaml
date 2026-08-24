@@ -1,0 +1,35 @@
+# Render Blueprint — KPY Intelligence Web (tek web servisi + PostgreSQL)
+# Kullanım: GitHub deposunu Render'a bağla → "New +" → "Blueprint" → bu dosyayı seçer.
+# Deploy sonrası veritabanını doldurmak için DEPLOY.md'deki adımları izle.
+services:
+  - type: web
+    name: kpy-web
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render proxy arkasında; güvenli cookie'ler için gerekli.
+      - key: TRUST_PROXY
+        value: "1"
+      # Oturumlar production'da otomatik olarak Postgres'te saklanır (yeniden başlatmaya dayanıklı).
+      - key: SESSION_STORE
+        value: postgres
+      # Hand-off demosu: gerçek Anthropic anahtarı GEREKMEZ; maliyet/suistimal riski yok.
+      # (Canlı AI istersen AI_PROVIDER=anthropic + AI_API_KEY'i Render panelinden GİZLİ olarak ekle.)
+      - key: AI_PROVIDER
+        value: mock
+      # 32+ karakter güçlü secret'ı Render üretir.
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kpy-db
+          property: connectionString
+
+databases:
+  - name: kpy-db
+    plan: free
