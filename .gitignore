@@ -10,3 +10,6 @@ logs/
 memory/
 # Geçici tasarım/mockup dosyaları
 scratchpad/
+
+# Deploy demo veritabanı dump'ı (hash'li demo veri; public repo'ya girmez)
+demo-seed.sql
