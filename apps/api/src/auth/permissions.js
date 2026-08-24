@@ -34,6 +34,12 @@ const PERMISSIONS = {
     'reports.view',
     'exports.create',
   ],
+  // Firma portal kullanıcısı: HİÇBİR admin/saha yetkisi YOK. Yalnız kendi firmasının
+  // portal görünümü. Veri izolasyonu, portal servis/route'unda company_id ile sağlanır;
+  // bu rol admin endpoint'lerine erişse bile requirePermission ile 403 alır.
+  company_user: [
+    'portal.view',
+  ],
 };
 
 function getPermissionsForRole(role) {

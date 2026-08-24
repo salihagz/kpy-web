@@ -141,6 +141,10 @@ function createApp(pool, options = {}) {
     app.use('/api/v1/dashboard', options.dashboardRouter);
   }
 
+  if (options.portalRouter) {
+    app.use('/api/v1/portal', options.portalRouter);
+  }
+
   // 7. Test-only extra routes (injected in integration tests)
   if (extraRoutes) {
     extraRoutes(app);

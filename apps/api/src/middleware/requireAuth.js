@@ -8,7 +8,7 @@ function createRequireAuth(pool) {
 
     try {
       const { rows } = await pool.query(
-        `SELECT id, username, full_name, role, is_active, must_change_password, locked_until, last_login_at
+        `SELECT id, username, full_name, role, company_id, is_active, must_change_password, locked_until, last_login_at
          FROM users WHERE id = $1`,
         [req.session.userId]
       );
@@ -29,6 +29,7 @@ function createRequireAuth(pool) {
         username: user.username,
         fullName: user.full_name,
         role: user.role,
+        companyId: user.company_id || null,
         isActive: user.is_active,
         mustChangePassword: user.must_change_password,
         lastLoginAt: user.last_login_at,

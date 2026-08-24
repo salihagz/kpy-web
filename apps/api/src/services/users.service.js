@@ -5,7 +5,7 @@ const { hashPassword } = require('../auth/password');
 const { normalizeUsername, validateFullName, validatePassword } = require('../validation/auth.validation');
 const { writeAuditLog } = require('./auth.service');
 
-const VALID_ROLES = ['admin', 'field_expert', 'viewer'];
+const VALID_ROLES = ['admin', 'field_expert', 'viewer', 'company_user'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function mapUser(r) {
@@ -14,6 +14,7 @@ function mapUser(r) {
     username: r.username,
     fullName: r.full_name,
     role: r.role,
+    companyId: r.company_id || null,
     isActive: r.is_active,
     mustChangePassword: r.must_change_password,
     failedLoginCount: r.failed_login_count,
@@ -26,7 +27,7 @@ function mapUser(r) {
 
 async function listUsers(pool) {
   const res = await pool.query(
-    `SELECT id, username, full_name, role, is_active, must_change_password,
+    `SELECT id, username, full_name, role, company_id, is_active, must_change_password,
             failed_login_count, locked_until, last_login_at, created_at, updated_at
      FROM users
      ORDER BY created_at ASC`
@@ -37,7 +38,7 @@ async function listUsers(pool) {
 async function getUserById(userId, pool) {
   if (!UUID_RE.test(userId)) return null;
   const res = await pool.query(
-    `SELECT id, username, full_name, role, is_active, must_change_password,
+    `SELECT id, username, full_name, role, company_id, is_active, must_change_password,
             failed_login_count, locked_until, last_login_at, created_at, updated_at
      FROM users WHERE id = $1`,
     [userId]
@@ -47,7 +48,7 @@ async function getUserById(userId, pool) {
 }
 
 async function createUser(input, actorId, pool) {
-  const { username, fullName, password, passwordConfirmation, role } = input || {};
+  const { username, fullName, password, passwordConfirmation, role, companyId } = input || {};
 
   const normalizedUsername = normalizeUsername(username);
   if (!normalizedUsername) {
@@ -65,6 +66,24 @@ async function createUser(input, actorId, pool) {
 
   if (!VALID_ROLES.includes(role)) {
     return { ok: false, status: 400, error: 'Geçersiz rol seçildi.' };
+  }
+
+  // Firma kullanıcısı bir firmaya BAĞLI olmalı; diğer roller firmaya bağlanamaz.
+  let boundCompanyId = null;
+  if (role === 'company_user') {
+    if (!UUID_RE.test(companyId || '')) {
+      return { ok: false, status: 400, error: 'Firma kullanıcısı için geçerli bir firma seçilmelidir.' };
+    }
+    const co = await pool.query('SELECT id, is_archived FROM companies WHERE id = $1', [companyId]);
+    if (co.rows.length === 0) {
+      return { ok: false, status: 400, error: 'Seçilen firma bulunamadı.' };
+    }
+    if (co.rows[0].is_archived) {
+      return { ok: false, status: 400, error: 'Arşivlenmiş firmaya kullanıcı bağlanamaz.' };
+    }
+    boundCompanyId = companyId;
+  } else if (companyId) {
+    return { ok: false, status: 400, error: 'Yalnız firma kullanıcısı bir firmaya bağlanabilir.' };
   }
 
   if (typeof password !== 'string' || typeof passwordConfirmation !== 'string') {
@@ -87,9 +106,9 @@ async function createUser(input, actorId, pool) {
     await pool.query(
       `INSERT INTO users
          (id, username, full_name, password_hash, password_salt, password_algorithm,
-          role, is_active, must_change_password)
-       VALUES ($1, $2, $3, $4, $5, 'scrypt', $6, true, true)`,
-      [id, normalizedUsername, normalizedFullName, hash, salt, role]
+          role, company_id, is_active, must_change_password)
+       VALUES ($1, $2, $3, $4, $5, 'scrypt', $6, $7, true, true)`,
+      [id, normalizedUsername, normalizedFullName, hash, salt, role, boundCompanyId]
     );
   } catch (err) {
     if (err.code === '23505') {
@@ -141,6 +160,14 @@ async function updateUserRole(userId, newRole, actorId, pool) {
     if (target.role === newRole) {
       await client.query('ROLLBACK');
       return { ok: true };
+    }
+
+    // Firma kullanıcısı rolü firma bağıyla bütünleşiktir (users.company_id tutarlılık
+    // kısıtı). Rol değiştirme akışıyla company_user'a geçiş / çıkış desteklenmez;
+    // firma kullanıcısı ayrı oluşturulur/silinir.
+    if (target.role === 'company_user' || newRole === 'company_user') {
+      await client.query('ROLLBACK');
+      return { ok: false, status: 400, error: 'Firma kullanıcısı rolü bu akışla değiştirilemez.' };
     }
 
     if (target.role === 'admin' && newRole !== 'admin') {

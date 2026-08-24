@@ -20,6 +20,7 @@ const {
 } = require('./routes/assessment-templates.routes');
 const createAdminRouter = require('./routes/admin.routes');
 const createDashboardRouter = require('./routes/dashboard.routes');
+const createPortalRouter = require('./routes/portal.routes');
 
 async function start() {
   env.validateEnv();
@@ -64,6 +65,7 @@ async function start() {
   const assessmentCriteriaRouter = createAssessmentCriteriaRouter(pool);
   const adminRouter = createAdminRouter(pool);
   const dashboardRouter = createDashboardRouter(pool);
+  const portalRouter = createPortalRouter(pool);
 
   const app = createApp(pool, {
     session: sessionMiddleware,
@@ -77,6 +79,7 @@ async function start() {
     assessmentCriteriaRouter,
     adminRouter,
     dashboardRouter,
+    portalRouter,
     rateLimiters,
     csrf: true,
     csrfTokenBytes: env.CSRF_TOKEN_BYTES,

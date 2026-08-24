@@ -2,12 +2,12 @@
 
 const { normalizeUsername, validateFullName, validatePassword } = require('./auth.validation');
 
-const VALID_ROLES = ['admin', 'field_expert', 'viewer'];
+const VALID_ROLES = ['admin', 'field_expert', 'viewer', 'company_user'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function validateRole(role) {
   if (typeof role !== 'string' || !VALID_ROLES.includes(role)) {
-    return 'Geçersiz rol seçildi. Geçerli değerler: admin, field_expert, viewer.';
+    return 'Geçersiz rol seçildi. Geçerli değerler: admin, field_expert, viewer, company_user.';
   }
   return null;
 }
