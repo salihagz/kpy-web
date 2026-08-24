@@ -313,3 +313,29 @@ test('55. Public schema kirlenmez — servisler DB\'ye dokunmaz', () => {
     }
   }
 });
+
+// ── Sektör araştırması (sistemce enjekte edilen grounded dış veri) ────────────
+test('S1. sanitize sectorResearch\'ü güvenli URL\'lerle korur', () => {
+  const o = validOutput();
+  o.sectorResearch = {
+    sector: 'Üretim',
+    summary: 'OEE ortalaması %55-65.',
+    sources: [
+      { url: 'https://godlan.com/oee', title: 'OEE Benchmarks' },
+      { url: 'ftp://ornek.com/dosya', title: 'Geçersiz şema' }, // http(s) değil → elenmeli
+      { url: 'http://ornek.com/rapor', title: 'Rapor' },
+    ],
+    grounded: true,
+    provider: 'anthropic',
+  };
+  const clean = sanitizeReportOutput(o, CTX);
+  assert.ok(clean.sectorResearch, 'sectorResearch korunmalı');
+  assert.equal(clean.sectorResearch.grounded, true);
+  assert.equal(clean.sectorResearch.sources.length, 2, 'yalnız http(s) kaynaklar kalmalı');
+  assert.ok(clean.sectorResearch.sources.every((s) => /^https?:\/\//i.test(s.url)));
+});
+
+test('S2. sectorResearch yoksa çıktıya eklenmez', () => {
+  const clean = sanitizeReportOutput(validOutput(), CTX);
+  assert.ok(!('sectorResearch' in clean));
+});

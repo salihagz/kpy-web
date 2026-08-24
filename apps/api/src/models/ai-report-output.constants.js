@@ -22,13 +22,13 @@ const AI_REPORT_ACTION_TIMEFRAMES = Object.freeze(['short', 'medium']);
 
 // Uzunluk (karakter) ve adet limitleri. Doğrulama servisi bunları zorlar.
 const AI_REPORT_LIMITS = Object.freeze({
-  executiveSummaryMaxLength: 3000,
-  comparisonCommentaryMaxLength: 4000, // sektör araştırması (web) kıyaslama yorumunu uzatır
-  itemTitleMaxLength: 200,
-  evidenceMaxLength: 1200,             // sektör kaynaklı kanıt metni daha uzun olabilir
-  rationaleMaxLength: 1000,
-  roadmapItemMaxLength: 500,
-  warningMaxLength: 500,
+  executiveSummaryMaxLength: 5000,
+  comparisonCommentaryMaxLength: 8000, // sektör+emsal kıyaslama yorumu uzayabilir
+  itemTitleMaxLength: 240,
+  evidenceMaxLength: 2500,             // sektör kaynaklı kanıt metni daha uzun olabilir
+  rationaleMaxLength: 2000,
+  roadmapItemMaxLength: 900,
+  warningMaxLength: 800,
   maxStrengths: 5,
   maxDevelopmentAreas: 5,
   maxRisks: 5,

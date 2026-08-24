@@ -81,6 +81,16 @@ const PORTAL = {
       shortTermRoadmap: [{ order: 1, action: 'Kısa vade adım 1' }, { order: 2, action: 'Kısa vade adım 2' }],
       mediumTermRoadmap: [{ order: 1, action: 'Orta vade adım 1' }],
       comparisonCommentary: 'Emsallere göre üstte konumlanıyor.',
+      sectorResearch: {
+        sector: 'Üretim',
+        summary: 'Sektörde OEE ortalaması %55-65 aralığındadır.',
+        sources: [
+          { url: 'https://godlan.com/oee-benchmark-industry/', title: 'OEE Benchmarks by Industry' },
+          { url: 'https://kpmg.com/tr/rapor', title: 'KPMG Üretim 2025' },
+        ],
+        grounded: true,
+        provider: 'anthropic',
+      },
       confidenceLevel: 'medium',
       disclaimer: 'Uyarı metni.',
     },
@@ -286,6 +296,28 @@ describe('portal — sekmeler & zenginleştirme', () => {
     assert.ok(findByText(body, 'Riskler'));
     assert.ok(findByText(body, 'Kısa Vadeli Yol Haritası'));
     assert.ok(findByText(body, 'Kıyaslama Yorumu'));
+  });
+
+  test('sektör araştırması bölümü tıklanabilir kaynak linkleri gösterir', async () => {
+    let doc;
+    withPortal(buildApp({}), ({ views, mockDocument }) => { doc = mockDocument; views.Portal.render(); });
+    await flush();
+    const body = doc.getElementById('portal-report-body');
+    assert.ok(findByText(body, 'Sektör Araştırması — Üretim'), 'sektör başlığı');
+    const link = findDeep(body, (n) => n.tagName === 'A' && n.getAttribute('href') === 'https://godlan.com/oee-benchmark-industry/');
+    assert.ok(link, 'kaynak linki <a href> olmalı');
+    assert.equal(link.getAttribute('target'), '_blank');
+    assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+  });
+
+  test('grounded olmayan sektör verisi gösterilmez', async () => {
+    let doc;
+    const payload = JSON.parse(JSON.stringify(PORTAL));
+    payload.report.output.sectorResearch.grounded = false;
+    withPortal(buildApp({ payload }), ({ views, mockDocument }) => { doc = mockDocument; views.Portal.render(); });
+    await flush();
+    const body = doc.getElementById('portal-report-body');
+    assert.ok(!findByText(body, 'Sektör Araştırması — Üretim'));
   });
 
   test('helpers: severityLabel + scoreColor', () => {

@@ -485,6 +485,8 @@
       body.appendChild(cc);
     }
 
+    appendSectorResearch(body, o.sectorResearch);
+
     if (o.confidenceLevel || o.disclaimer) {
       var note = document.createElement('p');
       note.className = 'portal-disclaimer';
@@ -557,6 +559,47 @@
       ul.appendChild(li);
     });
     body.appendChild(ul);
+  }
+
+  // Sektör Araştırması — grounded web kaynağı + TIKLANABİLİR linkler (yalnız http(s)).
+  function appendSectorResearch(body, sr) {
+    if (!sr || sr.grounded !== true) return;
+    var hasContent = (sr.summary && sr.summary.trim()) || (Array.isArray(sr.sources) && sr.sources.length);
+    if (!hasContent) return;
+    body.appendChild(section('Sektör Araştırması' + (sr.sector ? ' — ' + sr.sector : '')));
+    var note = document.createElement('p');
+    note.className = 'panel-item-meta';
+    note.style.cssText = 'margin:0 0 8px;';
+    note.textContent = 'Güncel web kaynaklarından derlenen sektör bağlamı.';
+    body.appendChild(note);
+    if (sr.summary && sr.summary.trim()) {
+      var p = document.createElement('p');
+      p.className = 'portal-prose';
+      p.textContent = sr.summary;
+      body.appendChild(p);
+    }
+    if (Array.isArray(sr.sources) && sr.sources.length) {
+      var h = document.createElement('div');
+      h.style.cssText = 'font-size:13px;font-weight:600;color:var(--gray-700);margin:12px 0 6px;';
+      h.textContent = 'Kaynaklar';
+      body.appendChild(h);
+      var ul = document.createElement('ul');
+      ul.className = 'portal-sources';
+      ul.style.cssText = 'margin:0;padding-left:18px;font-size:13px;line-height:1.7;';
+      sr.sources.forEach(function (s) {
+        if (!s || !s.url) return;
+        var li = document.createElement('li');
+        var a = document.createElement('a');
+        a.setAttribute('href', s.url);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+        a.style.color = 'var(--teal-dark)';
+        a.textContent = s.title || s.url;
+        li.appendChild(a);
+        ul.appendChild(li);
+      });
+      body.appendChild(ul);
+    }
   }
 
   function appendRoadmap(body, title, steps) {

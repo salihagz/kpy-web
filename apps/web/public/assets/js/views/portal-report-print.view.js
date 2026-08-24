@@ -127,6 +127,7 @@
       roadmapSection(doc, 'Kısa Vadeli Yol Haritası', output.shortTermRoadmap);
       roadmapSection(doc, 'Orta Vadeli Yol Haritası', output.mediumTermRoadmap);
       if (output.comparisonCommentary) doc.appendChild(section('Kıyaslama Yorumu', para(output.comparisonCommentary)));
+      sectorSection(doc, output.sectorResearch);
 
       if (output.confidenceLevel || output.disclaimer) {
         var note = el('p', { className: 'ai-print-note', css: 'margin-top:16px;' });
@@ -210,6 +211,30 @@
       container.appendChild(card);
     });
     doc.appendChild(section(title, container));
+  }
+
+  function sectorSection(doc, sr) {
+    if (!sr || sr.grounded !== true) return;
+    var hasContent = (sr.summary && sr.summary.trim()) || (Array.isArray(sr.sources) && sr.sources.length);
+    if (!hasContent) return;
+    var wrap = el('div');
+    if (sr.summary && sr.summary.trim()) wrap.appendChild(para(sr.summary));
+    if (Array.isArray(sr.sources) && sr.sources.length) {
+      wrap.appendChild(el('div', { css: 'font-size:12px;font-weight:700;color:#111;margin:10px 0 4px;', text: 'Kaynaklar' }));
+      var ul = el('ul', { css: 'margin:0;padding-left:18px;font-size:12px;line-height:1.6;' });
+      sr.sources.forEach(function (s) {
+        if (!s || !s.url) return;
+        var li = el('li');
+        var a = el('a', { text: s.title || s.url });
+        a.setAttribute('href', s.url);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+        li.appendChild(a);
+        ul.appendChild(li);
+      });
+      wrap.appendChild(ul);
+    }
+    doc.appendChild(section('Sektör Araştırması' + (sr.sector ? ' — ' + sr.sector : ''), wrap));
   }
 
   function roadmapSection(doc, title, steps) {

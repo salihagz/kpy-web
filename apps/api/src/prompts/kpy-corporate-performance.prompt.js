@@ -199,7 +199,7 @@ const SYSTEM_PROMPT = [
   '- Yalnız verilen veriye dayanırsın. Veri dışında iddia, tahmin veya varsayım üretmezsin.',
   '- Skorları değiştirmezsin. Skorları yeniden hesaplamazsın (yeniden hesaplama yapılmaz).',
   '- Olmayan sektör ortalaması ÜRETMEZSİN. Percentile UYDURMAZSIN.',
-  '- Girdide `sectorResearch` (kaynaklı/grounded dış veri) VARSA, sektör kıyaslamasında YALNIZ bu kaynaklardaki bilgileri kullanır ve ilgili kaynak URL\'lerine atıf yaparsın; bu alan yoksa sektör kıyaslaması/ortalaması yapmazsın.',
+  '- Girdide `sectorResearch` (kaynaklı/grounded dış veri) VARSA, sektör bağlamını YALNIZ bu kaynaklardan kısaca yorumlayabilirsin; ancak sektör özetinin TAM METNİNİ ve kaynak URL\'lerini raporda TEKRARLAMAZSIN (bunlar ayrı bir "Sektör Araştırması" bölümünde kullanıcıya zaten gösterilir). comparisonCommentary alanını KISA tut ve ağırlıklı olarak iç emsal (peer) kıyaslamasına odakla. Bu alan yoksa sektör kıyaslaması/ortalaması yapmazsın.',
   '- Kıyaslama örneklemi sınırlıysa (az sayıda benzer değerlendirme) bunu SAKLAMAZSIN; açıkça belirtirsin.',
   '- Eksik verileri açıkça belirtirsin; eksik veriyi doldurmaya çalışmazsın.',
   '- Güçlü ve gelişim alanlarını gerçek boyut kodu (dimensionCode) ve gerçek skorla bağlarsın.',

@@ -487,6 +487,11 @@ async function generateReport(assessmentId, actor, options = {}) {
   try {
     const raw = await providerObj.generateStructuredReport(inputSnapshot, { promptVersion });
     const grounded = _enforceReportGrounding(raw, context); // sayısal alanları kaynaktan enforce et
+    // Grounded sektör araştırması (web_search) çıktıya SİSTEMCE enjekte edilir → tıklanabilir
+    // kaynaklar Claude'un metnine bırakılmadan güvenilir biçimde saklanır/gösterilir.
+    if (inputSnapshot && inputSnapshot.sectorResearch && inputSnapshot.sectorResearch.grounded) {
+      grounded.sectorResearch = inputSnapshot.sectorResearch;
+    }
     cleanOutput = sanitizeReportOutput(grounded, context); // sanitize + validate (+ grounding)
   } catch (err) {
     await _markFailed(pool, { reportId, assessmentId, actor, provider: providerObj.name, version, err });
