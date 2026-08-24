@@ -103,15 +103,14 @@
         content.appendChild(welcomeCard);
       }
 
-      // Sistem durumu
-      var statusGrid = document.createElement('div');
-      statusGrid.className = 'grid-auto';
-      statusGrid.style.marginBottom = '20px';
-      statusGrid.appendChild(buildSystemStatusCard());
-      content.appendChild(statusGrid);
-
       if (!hasPerm(permissions, 'assessments.view')) {
-        // Portföyü göremeyen roller için yalnız sistem durumu gösterilir.
+        // Portföyü göremeyen roller için bilgilendirici not.
+        var noPermNote = document.createElement('p');
+        noPermNote.id = 'dashboard-no-perm-note';
+        noPermNote.setAttribute('role', 'status');
+        noPermNote.style.cssText = 'color:var(--gray-500);margin:0;';
+        noPermNote.textContent = 'Portföy görünümü için yetkiniz bulunmuyor.';
+        content.appendChild(noPermNote);
         var footerNoPerm = main.querySelector('.app-footer');
         main.insertBefore(content, footerNoPerm);
         return;
@@ -545,65 +544,6 @@
       card.appendChild(subEl);
     }
     return card;
-  }
-
-  function buildSystemStatusCard() {
-    var card = document.createElement('div');
-    card.className = 'stat-card navy';
-    var label = document.createElement('div');
-    label.className = 'stat-label';
-    label.textContent = 'Sistem Durumu';
-    card.appendChild(label);
-    var rows = document.createElement('div');
-    rows.id = 'system-status-rows';
-    rows.appendChild(buildStatusRow('API Bağlantısı', '…', 'gray', 'api-status-dot', 'api-status-val'));
-    rows.appendChild(buildStatusRow('Veritabanı', '…', 'gray', 'db-status-dot', 'db-status-val'));
-    card.appendChild(rows);
-
-    window.KPYApp.ApiClient.get('/health').then(function (res) {
-      var apiDot = document.getElementById('api-status-dot');
-      var apiVal = document.getElementById('api-status-val');
-      var dbDot = document.getElementById('db-status-dot');
-      var dbVal = document.getElementById('db-status-val');
-      if (res && res.ok) {
-        if (apiDot) apiDot.className = 'status-dot green';
-        if (apiVal) apiVal.textContent = 'Bağlı';
-        var dbStatus = res.database === 'connected' ? 'green' : 'red';
-        if (dbDot) dbDot.className = 'status-dot ' + dbStatus;
-        if (dbVal) dbVal.textContent = res.database === 'connected' ? 'Bağlı' : 'Bağlantı Yok';
-      } else {
-        if (apiDot) apiDot.className = 'status-dot red';
-        if (apiVal) apiVal.textContent = 'Hata';
-        if (dbDot) dbDot.className = 'status-dot red';
-        if (dbVal) dbVal.textContent = 'Bilinmiyor';
-      }
-    }).catch(function () {
-      var apiDot = document.getElementById('api-status-dot');
-      var apiVal = document.getElementById('api-status-val');
-      if (apiDot) apiDot.className = 'status-dot red';
-      if (apiVal) apiVal.textContent = 'Ulaşılamıyor';
-    });
-
-    return card;
-  }
-
-  function buildStatusRow(label, value, dotColor, dotId, valId) {
-    var row = document.createElement('div');
-    row.className = 'status-row';
-    var dot = document.createElement('span');
-    dot.className = 'status-dot ' + dotColor;
-    if (dotId) dot.id = dotId;
-    var labelEl = document.createElement('span');
-    labelEl.className = 'status-row-label';
-    labelEl.textContent = label;
-    var valEl = document.createElement('span');
-    valEl.className = 'status-row-value';
-    if (valId) valEl.id = valId;
-    valEl.textContent = value;
-    row.appendChild(dot);
-    row.appendChild(labelEl);
-    row.appendChild(valEl);
-    return row;
   }
 
   window.KPYApp = window.KPYApp || {};

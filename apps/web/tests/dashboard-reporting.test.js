@@ -385,12 +385,12 @@ describe('dashboard — portfolio table', () => {
 // ══════════════════════════════════════════════
 
 describe('dashboard — permissions & errors', () => {
-  test('no assessments.view hides portfolio (system status only)', () => {
+  test('no assessments.view hides portfolio (shows note)', () => {
     withDashboard(buildApp({ perms: ['companies.view'] }), ({ views, mockDocument }) => {
       views.Dashboard.render();
       assert.equal(mockDocument.getElementById('kpi-companies-total'), null);
       assert.equal(mockDocument.getElementById('portfolio-section'), null);
-      assert.ok(mockDocument.getElementById('system-status-rows'));
+      assert.ok(mockDocument.getElementById('dashboard-no-perm-note'));
     });
   });
 
