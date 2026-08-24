@@ -67,6 +67,12 @@
       V.Portal.render();
     });
 
+    // Firma raporu yazdırma görünümü (yalnız company_user; #app'e doğrudan render).
+    R.register('portal-report-print', function () {
+      if (!isCompanyUser()) { window.KPYApp.Router.navigate('dashboard'); return; }
+      V.PortalReportPrint.render();
+    });
+
     R.register('dashboard', function () {
       if (redirectCompanyUser()) return;
       V.Dashboard.render();

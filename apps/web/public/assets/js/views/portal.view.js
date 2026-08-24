@@ -439,12 +439,22 @@
     }
     var o = report.output;
 
+    var headRow = document.createElement('div');
+    headRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;';
     var meta = document.createElement('p');
     meta.className = 'portal-report-meta';
-    meta.style.cssText = 'color:var(--gray-500);font-size:13px;margin:0 0 16px;';
+    meta.style.cssText = 'color:var(--gray-500);font-size:13px;margin:0;';
     meta.textContent = 'Sürüm v' + (report.version != null ? report.version : '—') +
       (report.approvedAt ? ' · Onaylandı: ' + String(report.approvedAt).slice(0, 10) : '');
-    body.appendChild(meta);
+    headRow.appendChild(meta);
+    var printBtn = document.createElement('button');
+    printBtn.type = 'button';
+    printBtn.id = 'portal-report-print-btn';
+    printBtn.className = 'btn btn-outline btn-sm';
+    printBtn.textContent = 'Raporu Yazdır / PDF';
+    printBtn.addEventListener('click', function () { window.KPYApp.Router.navigate('portal-report-print'); });
+    headRow.appendChild(printBtn);
+    body.appendChild(headRow);
 
     if (o.executiveSummary) {
       body.appendChild(section('Yönetici Özeti'));

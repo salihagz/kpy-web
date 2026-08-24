@@ -317,6 +317,18 @@ describe('portal — sekmeler & zenginleştirme', () => {
     assert.ok((cap.innerHTML || cap.textContent).indexOf('3 benzer firma') !== -1);
   });
 
+  test('rapor sekmesinde Yazdır/PDF butonu portal-report-print\'e yönlendirir', async () => {
+    let doc; const navs = [];
+    const app = buildApp({});
+    app.Router.navigate = function (h) { navs.push(h); };
+    withPortal(app, ({ views, mockDocument }) => { doc = mockDocument; views.Portal.render(); });
+    await flush();
+    const btn = doc.getElementById('portal-report-print-btn');
+    assert.ok(btn, 'yazdır butonu olmalı');
+    fire(btn, 'click');
+    assert.ok(navs.indexOf('portal-report-print') !== -1);
+  });
+
   test('emsal verisi yoksa açıklama uyarısı gösterilir', async () => {
     let doc;
     const payload = Object.assign({}, PORTAL, {
