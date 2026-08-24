@@ -35,6 +35,21 @@ describe('sector-format util', () => {
     assert.deepEqual(F.summaryLines(null), []);
   });
 
+  test('uzun tek satır cümlelere bölünür', () => {
+    const long = 'Sektörde OEE ortalaması %55-65 aralığındadır. Dünya standardı eşik %85 üzeridir. '
+      + 'Türkiye imalatında dijitalleşme hızla artmaktadır. Verimlilik yatırımları öncelikli hale gelmiştir.';
+    const lines = F.summaryLines(long);
+    assert.ok(lines.length >= 3, 'birden çok cümleye bölünmeli');
+    assert.equal(lines[0].text, 'Sektörde OEE ortalaması %55-65 aralığındadır.');
+    // Ondalık/yüzde bölünmemeli
+    assert.ok(lines.some((l) => l.text.indexOf('%55-65') !== -1));
+  });
+
+  test('kısa satır bölünmez', () => {
+    const lines = F.summaryLines('Kısa bir cümle. İkinci.');
+    assert.equal(lines.length, 1, 'SENTENCE_SPLIT_MIN altındaki satır bölünmez');
+  });
+
   test('domain www. atar ve hostname döner', () => {
     assert.equal(F.domain('https://www.godlan.com/oee-benchmark-industry/'), 'godlan.com');
     assert.equal(F.domain('http://kpmg.com/tr/rapor'), 'kpmg.com');
