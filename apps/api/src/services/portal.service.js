@@ -13,6 +13,8 @@
  * Salt-okunur; yan etki/audit YOK.
  */
 
+const { buildComparison } = require('./assessment-comparison.service');
+
 function _numOrNull(v) {
   if (v === null || v === undefined) return null;
   const n = Number(v);
@@ -52,6 +54,7 @@ async function getMyPortalOverview(actor, deps = {}) {
   let summary = null;
   let dimensions = [];
   let report = null;
+  let comparison = { peerSampleCount: 0, overallPeerAverage: null };
 
   if (assessment) {
     // Genel (overall) özet.
@@ -78,6 +81,25 @@ async function getMyPortalOverview(actor, deps = {}) {
         [assessment.id]
       );
       dimensions = dr.rows.map((r) => ({ code: r.code, name: r.name, score: _numOrNull(r.score) }));
+
+      // Emsal (peer) kıyaslaması — aynı şablondaki DİĞER firmaların ortalamaları.
+      // Başarısızsa boyutlar peer'siz gösterilir (portal bloklanmaz).
+      try {
+        const cmp = await buildComparison(assessment.id, { pool });
+        comparison = {
+          peerSampleCount: cmp.sampleCount || 0,
+          overallPeerAverage: cmp.overall ? _numOrNull(cmp.overall.peerAverage) : null,
+        };
+        const byCode = {};
+        (cmp.dimensions || []).forEach((d) => { byCode[d.code] = d; });
+        dimensions = dimensions.map((d) => {
+          const c = byCode[d.code];
+          return Object.assign({}, d, {
+            peerAverage: c ? _numOrNull(c.peerAverage) : null,
+            difference: c ? _numOrNull(c.difference) : null,
+          });
+        });
+      } catch (e) { /* peer verisi opsiyonel */ }
     }
 
     // YALNIZ onaylanmış (approved) rapor; düzenlenmiş varsa o gösterilir.
@@ -107,6 +129,7 @@ async function getMyPortalOverview(actor, deps = {}) {
     summary,
     dimensions,
     report,
+    comparison,
   };
 }
 

@@ -224,7 +224,7 @@
 
       renderGauge(summary);
       renderHighlights(res.report, res.dimensions || []);
-      renderDimensions(res.dimensions || []);
+      renderDimensions(res.dimensions || [], res.comparison || null);
       renderReport(res.report);
     }).catch(function () {
       setText('portal-kpi-score', 'N/A');
@@ -326,8 +326,8 @@
     return card;
   }
 
-  // ── Boyut skorları (radar + çubuklar) ──────────────────────────────────────
-  function renderDimensions(dims) {
+  // ── Boyut skorları (radar + emsal kıyaslama çubukları) ─────────────────────
+  function renderDimensions(dims, comparison) {
     var body = document.getElementById('portal-dimensions-body');
     if (!body) return;
     body.innerHTML = '';
@@ -336,6 +336,9 @@
       appendEmpty(body, 'portal-dimensions-empty', 'Henüz hesaplanmış boyut skoru yok.');
       return;
     }
+
+    var peerCount = comparison ? (comparison.peerSampleCount || 0) : 0;
+    var hasPeer = peerCount > 0;
 
     // Radar (varsa) + çubuklar yan yana.
     var layout = document.createElement('div');
@@ -352,30 +355,69 @@
     }
 
     var barsWrap = document.createElement('div');
+
+    // Emsal açıklaması + gösterge (legend).
+    var cap = document.createElement('div');
+    cap.id = 'portal-peer-caption';
+    cap.style.cssText = 'font-size:12px;color:var(--muted);margin-bottom:12px;';
+    if (hasPeer) {
+      cap.innerHTML = '<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--teal);vertical-align:middle;margin-right:4px;"></span>Firmanız' +
+        '<span style="display:inline-block;width:2px;height:12px;background:var(--navy);vertical-align:middle;margin:0 4px 0 14px;"></span>Emsal ortalaması' +
+        ' · ' + peerCount + ' benzer firma';
+    } else {
+      cap.textContent = 'Emsal karşılaştırması için yeterli benzer firma verisi yok.';
+    }
+    barsWrap.appendChild(cap);
+
     var bars = document.createElement('div');
     bars.className = 'maturity-bars';
     bars.id = 'portal-dimensions-bars';
     dims.forEach(function (d) {
       var score = (d.score === null || d.score === undefined) ? 0 : Number(d.score);
+      var peer = (d.peerAverage === null || d.peerAverage === undefined) ? null : Number(d.peerAverage);
       var row = document.createElement('div');
       row.className = 'maturity-row';
+
       var lbl = document.createElement('span');
       lbl.className = 'maturity-label';
       lbl.style.width = '160px';
       lbl.textContent = d.name || d.code;
       row.appendChild(lbl);
+
       var track = document.createElement('div');
       track.className = 'maturity-track';
+      track.style.position = 'relative';
       var fill = document.createElement('div');
       fill.className = 'maturity-fill';
       fill.style.width = Math.max(0, Math.min(100, score)) + '%';
       fill.style.background = scoreColor(score);
       track.appendChild(fill);
+      // Emsal ortalaması işaretçisi (dikey çizgi).
+      if (peer !== null) {
+        var marker = document.createElement('div');
+        marker.className = 'peer-marker';
+        marker.style.cssText = 'position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--navy);left:' + Math.max(0, Math.min(100, peer)) + '%;';
+        marker.title = 'Emsal ortalaması: ' + fmtScore(peer);
+        track.appendChild(marker);
+      }
       row.appendChild(track);
+
       var cnt = document.createElement('span');
       cnt.className = 'maturity-count';
       cnt.textContent = fmtScore(d.score);
       row.appendChild(cnt);
+
+      // Fark rozeti (firmanız − emsal).
+      if (d.difference !== null && d.difference !== undefined) {
+        var diff = Number(d.difference);
+        var badge = document.createElement('span');
+        badge.className = 'badge ' + (diff >= 0 ? 'badge-green' : 'badge-red');
+        badge.style.marginLeft = '8px';
+        badge.textContent = (diff >= 0 ? '+' : '') + fmtScore(diff);
+        badge.title = 'Emsal ortalamasına göre fark';
+        row.appendChild(badge);
+      }
+
       bars.appendChild(row);
     });
     barsWrap.appendChild(bars);

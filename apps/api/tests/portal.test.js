@@ -207,6 +207,54 @@ test('6. review-only rapor → report null (firmaya gösterilmez)', { skip: SKIP
   });
 });
 
+test('7b. Emsal kıyaslaması: peerAverage + peerSampleCount döner', { skip: SKIP_NO_DB }, async () => {
+  await withTestSchema(async ({ pool }) => {
+    const admin = await seedAdmin(pool);
+    const { templateId, dimIds } = await seedTemplateWithDims(pool);
+    // Kullanıcının firması.
+    const mine = await seedCompany(pool, admin, 'Benim Firmam');
+    const aMine = await seedAssessment(pool, mine, templateId, 'completed');
+    await seedOverall(pool, aMine, 80, 'leading');
+    await seedDimSummary(pool, aMine, dimIds['1'], 90);
+    await seedDimSummary(pool, aMine, dimIds['2'], 70);
+    // İki emsal firma (aynı şablon, completed, overall + boyut özeti).
+    const p1 = await seedCompany(pool, admin, 'Emsal 1');
+    const aP1 = await seedAssessment(pool, p1, templateId, 'completed');
+    await seedOverall(pool, aP1, 50, 'managed');
+    await seedDimSummary(pool, aP1, dimIds['1'], 40);
+    await seedDimSummary(pool, aP1, dimIds['2'], 60);
+    const p2 = await seedCompany(pool, admin, 'Emsal 2');
+    const aP2 = await seedAssessment(pool, p2, templateId, 'completed');
+    await seedOverall(pool, aP2, 60, 'optimized');
+    await seedDimSummary(pool, aP2, dimIds['1'], 60);
+    await seedDimSummary(pool, aP2, dimIds['2'], 80);
+
+    const res = await getMyPortalOverview({ companyId: mine }, { pool });
+    assert.equal(res.comparison.peerSampleCount, 2, '2 emsal firma sayılmalı');
+    const dim1 = res.dimensions.find((d) => d.code === '1');
+    assert.equal(dim1.peerAverage, 50, 'boyut 1 emsal ort = (40+60)/2');
+    assert.equal(dim1.difference, 40, 'fark = 90 - 50');
+    const dim2 = res.dimensions.find((d) => d.code === '2');
+    assert.equal(dim2.peerAverage, 70, 'boyut 2 emsal ort = (60+80)/2');
+    assert.equal(dim2.difference, 0, 'fark = 70 - 70');
+  });
+});
+
+test('7c. Emsal yoksa peerSampleCount 0, peerAverage null', { skip: SKIP_NO_DB }, async () => {
+  await withTestSchema(async ({ pool }) => {
+    const admin = await seedAdmin(pool);
+    const { templateId, dimIds } = await seedTemplateWithDims(pool);
+    const mine = await seedCompany(pool, admin, 'Tek Firma');
+    const aMine = await seedAssessment(pool, mine, templateId, 'completed');
+    await seedOverall(pool, aMine, 80, 'leading');
+    await seedDimSummary(pool, aMine, dimIds['1'], 90);
+    const res = await getMyPortalOverview({ companyId: mine }, { pool });
+    assert.equal(res.comparison.peerSampleCount, 0);
+    const dim1 = res.dimensions.find((d) => d.code === '1');
+    assert.equal(dim1.peerAverage, null);
+  });
+});
+
 test('7. İZOLASYON: kullanıcı yalnız kendi firmasını görür', { skip: SKIP_NO_DB }, async () => {
   await withTestSchema(async ({ pool }) => {
     const admin = await seedAdmin(pool);

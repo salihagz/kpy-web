@@ -65,9 +65,10 @@ const PORTAL = {
   assessment: { id: 'a-1', status: 'completed', completedAt: '2026-07-10' },
   summary: { overallScore: 72, maturityLevel: 'optimized', calculatedAt: '2026-07-11' },
   dimensions: [
-    { code: '1', name: 'Boyut Bir', score: 80 },
-    { code: '2', name: 'Boyut İki', score: 64 },
+    { code: '1', name: 'Boyut Bir', score: 80, peerAverage: 50, difference: 30 },
+    { code: '2', name: 'Boyut İki', score: 64, peerAverage: 70, difference: -6 },
   ],
+  comparison: { peerSampleCount: 3, overallPeerAverage: 60 },
   report: {
     version: 2,
     approvedAt: '2026-07-12T00:00:00Z',
@@ -292,5 +293,39 @@ describe('portal — sekmeler & zenginleştirme', () => {
     assert.equal(H.severityLabel('high'), 'Yüksek');
     assert.equal(H.scoreColor(80), 'var(--teal)');
     assert.equal(H.scoreColor(30), '#e05252');
+  });
+
+  test('emsal kıyaslama: peer marker + fark rozeti render edilir', async () => {
+    let doc;
+    withPortal(buildApp({}), ({ views, mockDocument }) => { doc = mockDocument; views.Portal.render(); });
+    await flush();
+    const bars = doc.getElementById('portal-dimensions-bars');
+    // Her boyut satırında peer işaretçisi (.peer-marker) olmalı.
+    const marker = findDeep(bars, (n) => n.className === 'peer-marker');
+    assert.ok(marker, 'peer-marker bulunmalı');
+    // Fark rozetleri: +30 ve -6.
+    assert.ok(findByText(bars, '+30'), '+30 fark rozeti');
+    assert.ok(findByText(bars, '-6'), '-6 fark rozeti');
+  });
+
+  test('emsal açıklaması firma sayısını gösterir', async () => {
+    let doc;
+    withPortal(buildApp({}), ({ views, mockDocument }) => { doc = mockDocument; views.Portal.render(); });
+    await flush();
+    const cap = doc.getElementById('portal-peer-caption');
+    assert.ok(cap);
+    assert.ok((cap.innerHTML || cap.textContent).indexOf('3 benzer firma') !== -1);
+  });
+
+  test('emsal verisi yoksa açıklama uyarısı gösterilir', async () => {
+    let doc;
+    const payload = Object.assign({}, PORTAL, {
+      dimensions: [{ code: '1', name: 'Boyut Bir', score: 80 }],
+      comparison: { peerSampleCount: 0, overallPeerAverage: null },
+    });
+    withPortal(buildApp({ payload }), ({ views, mockDocument }) => { doc = mockDocument; views.Portal.render(); });
+    await flush();
+    const cap = doc.getElementById('portal-peer-caption');
+    assert.ok((cap.textContent || '').indexOf('yeterli') !== -1);
   });
 });
