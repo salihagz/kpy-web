@@ -20,7 +20,43 @@
     total: 0,
     loading: false,
     error: null,
+    filters: { q: '', role: 'all', status: 'all' },
+    companyMap: {},
   };
+
+  // ── Saf yardımcılar (test edilebilir) ──────────────────────────────────────
+  function roleLabel(role) {
+    var found = ROLE_OPTIONS.find(function (o) { return o.value === role; });
+    return found ? found.label : (role || '');
+  }
+
+  // Kullanıcı listesinden özet istatistik (toplam, aktif/pasif, parola bekleyen, rol sayıları).
+  function computeUserStats(users) {
+    var stats = { total: 0, active: 0, inactive: 0, mustChange: 0, byRole: { admin: 0, field_expert: 0, viewer: 0, company_user: 0 } };
+    (users || []).forEach(function (u) {
+      stats.total += 1;
+      if (u.isActive) stats.active += 1; else stats.inactive += 1;
+      if (u.mustChangePassword) stats.mustChange += 1;
+      if (Object.prototype.hasOwnProperty.call(stats.byRole, u.role)) stats.byRole[u.role] += 1;
+    });
+    return stats;
+  }
+
+  // Arama (kullanıcı adı + ad soyad) + rol + durum filtresi uygular.
+  function filterUsers(users, filters) {
+    filters = filters || {};
+    var q = (filters.q || '').trim().toLocaleLowerCase('tr');
+    return (users || []).filter(function (u) {
+      if (filters.role && filters.role !== 'all' && u.role !== filters.role) return false;
+      if (filters.status === 'active' && !u.isActive) return false;
+      if (filters.status === 'inactive' && u.isActive) return false;
+      if (q) {
+        var hay = ((u.username || '') + ' ' + (u.fullName || '')).toLocaleLowerCase('tr');
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+  }
 
   function hasPermission(perm) {
     var perms = window.KPYApp.State.get('permissions') || [];
@@ -79,6 +115,18 @@
     state.error = null;
     renderResults(content);
 
+    // Firma kullanıcısı satırlarında firma adını göstermek için firma haritasını da çek
+    // (hata/eksik izin sessizce yok sayılır; ana akışı bloklamaz).
+    if (window.KPYApp.CompaniesRepository && typeof window.KPYApp.CompaniesRepository.list === 'function') {
+      window.KPYApp.CompaniesRepository.list({ limit: 500 }).then(function (cRes) {
+        var items = (cRes && cRes.ok && (cRes.items || cRes.companies)) || [];
+        var map = {};
+        items.forEach(function (c) { map[c.id] = c.companyName || c.companyCode || c.id; });
+        state.companyMap = map;
+        renderTableRows();
+      }).catch(function () {});
+    }
+
     window.KPYApp.UsersRepository.list({}).then(function (res) {
       if (res && res.ok) {
         state.users = res.users || [];
@@ -133,43 +181,176 @@
       return;
     }
 
+    state._content = content;
+
+    // 1) İstatistik kartları
+    area.appendChild(buildStatCards());
+
+    // 2) Filtre çubuğu (arama + durum + rol çipleri)
+    area.appendChild(buildFilterBar());
+
+    // 3) Meta + tablo
     var metaRow = document.createElement('div');
     metaRow.className = 'section-header';
     metaRow.style.marginBottom = '12px';
     var metaSpan = document.createElement('span');
     metaSpan.id = 'users-meta';
-    metaSpan.textContent = state.total + ' kullanıcı';
     metaRow.appendChild(metaSpan);
     area.appendChild(metaRow);
 
     var tableCard = document.createElement('div');
     tableCard.className = 'card';
-
     var tableWrap = document.createElement('div');
     tableWrap.style.overflowX = 'auto';
-
     var table = document.createElement('table');
     table.className = 'data-table';
     table.id = 'users-table';
-
     var thead = document.createElement('thead');
     var hrow = document.createElement('tr');
-    ['Kullanıcı Adı', 'Ad Soyad', 'Rol', 'Durum', 'Son Giriş', 'Oluşturma', 'İşlemler'].forEach(function (col) {
+    ['Kullanıcı Adı', 'Ad Soyad', 'Rol', 'Firma', 'Durum', 'Son Giriş', 'Oluşturma', 'İşlemler'].forEach(function (col) {
       var th = document.createElement('th');
       th.textContent = col;
       hrow.appendChild(th);
     });
     thead.appendChild(hrow);
     table.appendChild(thead);
-
     var tbody = document.createElement('tbody');
-    state.users.forEach(function (user) {
-      tbody.appendChild(buildUserRow(user, content));
-    });
+    tbody.id = 'users-tbody';
     table.appendChild(tbody);
     tableWrap.appendChild(table);
     tableCard.appendChild(tableWrap);
     area.appendChild(tableCard);
+
+    renderTableRows();
+  }
+
+  // İstatistik kartları (state.users'tan hesaplanır).
+  function buildStatCards() {
+    var stats = computeUserStats(state.users);
+    var grid = document.createElement('div');
+    grid.className = 'grid-auto';
+    grid.id = 'users-stat-cards';
+    grid.style.marginBottom = '20px';
+    grid.appendChild(statCard('users-stat-total', 'Toplam Kullanıcı', String(stats.total), 'navy'));
+    grid.appendChild(statCard('users-stat-active', 'Aktif', String(stats.active), 'teal'));
+    grid.appendChild(statCard('users-stat-inactive', 'Pasif', String(stats.inactive), 'navy'));
+    grid.appendChild(statCard('users-stat-mustchange', 'Parola Değişimi Bekleyen', String(stats.mustChange), 'navy'));
+    return grid;
+  }
+
+  function statCard(id, label, value, color) {
+    var card = document.createElement('div');
+    card.className = 'stat-card ' + (color || '');
+    var lbl = document.createElement('div');
+    lbl.className = 'stat-label';
+    lbl.textContent = label;
+    card.appendChild(lbl);
+    var val = document.createElement('div');
+    val.className = 'stat-value ' + (color || '');
+    val.id = id;
+    val.textContent = value;
+    card.appendChild(val);
+    return card;
+  }
+
+  // Filtre çubuğu: canlı arama + durum seçici + sayaçlı rol çipleri.
+  function buildFilterBar() {
+    var stats = computeUserStats(state.users);
+    var bar = document.createElement('div');
+    bar.className = 'card';
+    bar.id = 'users-filter-bar';
+    bar.style.marginBottom = '16px';
+    var body = document.createElement('div');
+    body.className = 'card-body';
+    body.style.cssText = 'display:flex;flex-wrap:wrap;gap:12px;align-items:center;';
+
+    // Arama
+    var search = document.createElement('input');
+    search.type = 'text';
+    search.className = 'form-input';
+    search.id = 'users-search';
+    search.placeholder = 'Kullanıcı adı veya ad soyad ara…';
+    search.value = state.filters.q;
+    search.style.cssText = 'flex:1;min-width:200px;';
+    search.addEventListener('input', function () {
+      state.filters.q = search.value;
+      renderTableRows();
+    });
+    body.appendChild(search);
+
+    // Durum seçici
+    var statusSel = document.createElement('select');
+    statusSel.className = 'form-select';
+    statusSel.id = 'users-status-filter';
+    statusSel.style.maxWidth = '160px';
+    [['all', 'Tüm Durumlar'], ['active', 'Aktif'], ['inactive', 'Pasif']].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt[0];
+      o.textContent = opt[1];
+      if (opt[0] === state.filters.status) o.selected = true;
+      statusSel.appendChild(o);
+    });
+    statusSel.addEventListener('change', function () {
+      state.filters.status = statusSel.value;
+      renderTableRows();
+    });
+    body.appendChild(statusSel);
+
+    // Rol çipleri (sayaçlı)
+    var chipWrap = document.createElement('div');
+    chipWrap.id = 'users-role-chips';
+    chipWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+    var chips = [{ value: 'all', label: 'Tümü', count: stats.total }];
+    ROLE_OPTIONS.forEach(function (o) { chips.push({ value: o.value, label: o.label, count: stats.byRole[o.value] || 0 }); });
+    chips.forEach(function (c) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'btn btn-sm ' + (state.filters.role === c.value ? 'btn-primary' : 'btn-outline');
+      chip.setAttribute('data-role-chip', c.value);
+      chip.textContent = c.label + ' (' + c.count + ')';
+      chip.addEventListener('click', function () {
+        state.filters.role = c.value;
+        // Çip aktif stilini güncelle
+        chipWrap.querySelectorAll('[data-role-chip]').forEach(function (el) {
+          var active = el.getAttribute('data-role-chip') === c.value;
+          el.className = 'btn btn-sm ' + (active ? 'btn-primary' : 'btn-outline');
+        });
+        renderTableRows();
+      });
+      chipWrap.appendChild(chip);
+    });
+    body.appendChild(chipWrap);
+
+    bar.appendChild(body);
+    return bar;
+  }
+
+  // Filtreye göre tbody'yi yeniden çizer + meta sayacını günceller (yeniden çekmez).
+  function renderTableRows() {
+    var tbody = document.getElementById('users-tbody');
+    if (!tbody) return;
+    var filtered = filterUsers(state.users, state.filters);
+    tbody.innerHTML = '';
+    if (!filtered.length) {
+      var tr = document.createElement('tr');
+      var td = document.createElement('td');
+      td.colSpan = 8;
+      td.id = 'users-no-match';
+      td.style.cssText = 'text-align:center;color:var(--gray-500);padding:20px;';
+      td.textContent = 'Filtreyle eşleşen kullanıcı yok.';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    } else {
+      filtered.forEach(function (user) {
+        tbody.appendChild(buildUserRow(user, state._content));
+      });
+    }
+    var meta = document.getElementById('users-meta');
+    if (meta) {
+      meta.textContent = (filtered.length === state.users.length)
+        ? state.users.length + ' kullanıcı'
+        : filtered.length + ' / ' + state.users.length + ' kullanıcı gösteriliyor';
+    }
   }
 
   function buildUserRow(user, content) {
@@ -194,6 +375,16 @@
       ROLE_OPTIONS.find(function (o) { return o.value === user.role; }).label : (user.role || '');
     roleCell.appendChild(roleBadge);
     tr.appendChild(roleCell);
+
+    // Firma sütunu — yalnız firma kullanıcısı için firma adı.
+    var companyCell = document.createElement('td');
+    companyCell.style.cssText = 'font-size:13px;color:var(--gray-600);';
+    if (user.role === 'company_user' && user.companyId) {
+      companyCell.textContent = state.companyMap[user.companyId] || '(firma)';
+    } else {
+      companyCell.textContent = '—';
+    }
+    tr.appendChild(companyCell);
 
     var statusCell = document.createElement('td');
     var statusBadge = document.createElement('span');
@@ -720,4 +911,9 @@
   window.KPYApp = window.KPYApp || {};
   window.KPYApp.views = window.KPYApp.views || {};
   window.KPYApp.views.Users = { render: render };
+  window.KPYApp.views.Users.helpers = {
+    computeUserStats: computeUserStats,
+    filterUsers: filterUsers,
+    roleLabel: roleLabel,
+  };
 })();

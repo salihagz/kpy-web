@@ -387,3 +387,131 @@ describe('main.js — route registration for WEB-06B', () => {
     assert.ok(mainCode.includes('Users.render'), 'Users.render must be called from main.js');
   });
 });
+
+// ══════════════════════════════════════════════
+// Users View — zenginleştirme (istatistik + filtre + firma)
+// ══════════════════════════════════════════════
+
+function fire(el, type) {
+  if (!el || !el._listeners || !el._listeners[type]) return;
+  el._listeners[type].forEach(function (fn) { fn.call(el, { preventDefault() {}, target: el }); });
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+async function flush(n) { for (let i = 0; i < (n || 20); i++) await tick(); }
+
+function loadUsersHelpers() {
+  const app = { KPYApp: { views: {}, State: { get() { return []; }, set() {} } } };
+  const savedDoc = global.document;
+  global.document = buildMockDocument();
+  try { new Function('window', readView('users.view.js'))(app); }
+  finally { global.document = savedDoc || global.document; }
+  return app.KPYApp.views.Users.helpers;
+}
+
+const USERS_FIX = [
+  { id: 'u1', username: 'admin1', fullName: 'Admin Bir', role: 'admin', isActive: true, mustChangePassword: false, companyId: null },
+  { id: 'u2', username: 'uzman1', fullName: 'Uzman Bir', role: 'field_expert', isActive: true, mustChangePassword: true, companyId: null },
+  { id: 'u3', username: 'firma1', fullName: 'Firma Yetkilisi', role: 'company_user', isActive: false, mustChangePassword: false, companyId: 'c-1' },
+];
+
+function appWithUsers(users) {
+  const app = buildMockKPYApp([], []);
+  app.UsersRepository.list = () => Promise.resolve({ ok: true, users: users, total: users.length });
+  app.CompaniesRepository = { list: () => Promise.resolve({ ok: true, items: [{ id: 'c-1', companyName: 'Anadolu A.Ş.', isArchived: false }] }) };
+  return app;
+}
+
+// Async DOM testleri için: global.document'i kur ve GERİ ALMA (async render devamları
+// aynı doc'a yazsın). Her test başında yeniden kurulur.
+function renderUsers(app) {
+  const doc = buildMockDocument();
+  global.document = doc;
+  new Function('window', readView('users.view.js'))({ KPYApp: app });
+  app.views.Users.render();
+  return doc;
+}
+
+describe('users helpers', () => {
+  const H = loadUsersHelpers();
+
+  test('computeUserStats counts total/active/inactive/mustChange/byRole', () => {
+    const s = H.computeUserStats(USERS_FIX);
+    assert.equal(s.total, 3);
+    assert.equal(s.active, 2);
+    assert.equal(s.inactive, 1);
+    assert.equal(s.mustChange, 1);
+    assert.equal(s.byRole.admin, 1);
+    assert.equal(s.byRole.field_expert, 1);
+    assert.equal(s.byRole.company_user, 1);
+    assert.equal(s.byRole.viewer, 0);
+  });
+
+  test('filterUsers by search query (username or full name)', () => {
+    assert.deepEqual(H.filterUsers(USERS_FIX, { q: 'firma' }).map((u) => u.id), ['u3']);
+    assert.deepEqual(H.filterUsers(USERS_FIX, { q: 'admin' }).map((u) => u.id), ['u1']);
+    assert.equal(H.filterUsers(USERS_FIX, { q: 'yok' }).length, 0);
+  });
+
+  test('filterUsers by role', () => {
+    assert.deepEqual(H.filterUsers(USERS_FIX, { role: 'admin' }).map((u) => u.id), ['u1']);
+    assert.deepEqual(H.filterUsers(USERS_FIX, { role: 'company_user' }).map((u) => u.id), ['u3']);
+    assert.equal(H.filterUsers(USERS_FIX, { role: 'all' }).length, 3);
+  });
+
+  test('filterUsers by status', () => {
+    assert.deepEqual(H.filterUsers(USERS_FIX, { status: 'inactive' }).map((u) => u.id), ['u3']);
+    assert.deepEqual(H.filterUsers(USERS_FIX, { status: 'active' }).map((u) => u.id), ['u1', 'u2']);
+  });
+
+  test('roleLabel maps company_user', () => {
+    assert.equal(H.roleLabel('company_user'), 'Firma Kullanıcısı');
+    assert.equal(H.roleLabel('admin'), 'Yönetici');
+  });
+});
+
+describe('users view — istatistik & filtre', () => {
+  test('stat cards render with counts', async () => {
+    const doc = renderUsers(appWithUsers(USERS_FIX));
+    await flush();
+    assert.equal(doc.getElementById('users-stat-total').textContent, '3');
+    assert.equal(doc.getElementById('users-stat-active').textContent, '2');
+    assert.equal(doc.getElementById('users-stat-inactive').textContent, '1');
+    assert.equal(doc.getElementById('users-stat-mustchange').textContent, '1');
+  });
+
+  test('filter bar + role chips rendered', async () => {
+    const doc = renderUsers(appWithUsers(USERS_FIX));
+    await flush();
+    assert.ok(doc.getElementById('users-search'));
+    assert.ok(doc.getElementById('users-status-filter'));
+    assert.ok(doc.getElementById('users-role-chips'));
+  });
+
+  test('live search filters table rows', async () => {
+    const doc = renderUsers(appWithUsers(USERS_FIX));
+    await flush();
+    const tbody = doc.getElementById('users-tbody');
+    assert.equal(tbody._children.length, 3, 'başlangıçta 3 satır');
+    const search = doc.getElementById('users-search');
+    search.value = 'firma';
+    fire(search, 'input');
+    assert.equal(tbody._children.length, 1, 'arama sonrası 1 satır');
+  });
+
+  test('meta shows filtered/total when filtered', async () => {
+    const doc = renderUsers(appWithUsers(USERS_FIX));
+    await flush();
+    const search = doc.getElementById('users-search');
+    search.value = 'firma';
+    fire(search, 'input');
+    assert.ok(doc.getElementById('users-meta').textContent.indexOf('1 / 3') !== -1);
+  });
+
+  test('company_user row shows firm name in Firma column', async () => {
+    const doc = renderUsers(appWithUsers(USERS_FIX));
+    await flush();
+    const tbody = doc.getElementById('users-tbody');
+    const firmaRow = tbody._children[2]; // u3 company_user
+    assert.equal(firmaRow._children[3].textContent, 'Anadolu A.Ş.');
+  });
+});
