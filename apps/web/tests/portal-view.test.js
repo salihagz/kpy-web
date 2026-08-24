@@ -76,11 +76,23 @@ const PORTAL = {
       strengths: [{ dimensionCode: '1', score: 80, title: 'Güçlü yön', evidence: 'kanıt' }],
       developmentAreas: [{ dimensionCode: '2', score: 64, title: 'Gelişim alanı', evidence: 'kanıt2' }],
       priorityActions: [{ priority: 1, timeframe: 'short', title: 'Aksiyon', rationale: 'gerekçe' }],
+      risks: [{ severity: 'high', title: 'Kritik risk', evidence: 'risk kanıtı' }],
+      shortTermRoadmap: [{ order: 1, action: 'Kısa vade adım 1' }, { order: 2, action: 'Kısa vade adım 2' }],
+      mediumTermRoadmap: [{ order: 1, action: 'Orta vade adım 1' }],
+      comparisonCommentary: 'Emsallere göre üstte konumlanıyor.',
       confidenceLevel: 'medium',
       disclaimer: 'Uyarı metni.',
     },
   },
 };
+
+function fire(el, type) {
+  if (!el || !el._listeners || !el._listeners[type]) return;
+  el._listeners[type].forEach(function (fn) { fn.call(el, { preventDefault() {}, target: el }); });
+}
+function findByText(el, text) {
+  return findDeep(el, function (n) { return n.textContent === text; });
+}
 
 function buildApp(opts) {
   opts = opts || {};
@@ -216,5 +228,69 @@ describe('portal — render', () => {
     const body = doc.getElementById('portal-report-body');
     const alert = findDeep(body, (n) => n.getAttribute && n.getAttribute('role') === 'alert');
     assert.ok(alert);
+  });
+});
+
+// ── Sekmeler + zenginleştirme ────────────────────────────────────────────────
+describe('portal — sekmeler & zenginleştirme', () => {
+  test('üç sekme render edilir', () => {
+    withPortal(buildApp({}), ({ views, mockDocument }) => {
+      views.Portal.render();
+      assert.ok(mockDocument.getElementById('portal-tab-overview'));
+      assert.ok(mockDocument.getElementById('portal-tab-dimensions'));
+      assert.ok(mockDocument.getElementById('portal-tab-report'));
+    });
+  });
+
+  test('başlangıçta Genel Bakış paneli görünür, diğerleri gizli', () => {
+    withPortal(buildApp({}), ({ views, mockDocument }) => {
+      views.Portal.render();
+      assert.equal(mockDocument.getElementById('portal-panel-overview').style.display, 'block');
+      assert.equal(mockDocument.getElementById('portal-panel-dimensions').style.display, 'none');
+      assert.equal(mockDocument.getElementById('portal-panel-report').style.display, 'none');
+    });
+  });
+
+  test('sekmeye tıklayınca panel değişir', () => {
+    withPortal(buildApp({}), ({ views, mockDocument }) => {
+      views.Portal.render();
+      fire(mockDocument.getElementById('portal-tab-dimensions'), 'click');
+      assert.equal(mockDocument.getElementById('portal-panel-dimensions').style.display, 'block');
+      assert.equal(mockDocument.getElementById('portal-panel-overview').style.display, 'none');
+    });
+  });
+
+  test('olgunluk göstergesi (gauge) render edilir', async () => {
+    let doc;
+    withPortal(buildApp({}), ({ views, mockDocument }) => { doc = mockDocument; views.Portal.render(); });
+    await flush();
+    assert.ok(doc.getElementById('portal-gauge-bar'));
+  });
+
+  test('öne çıkanlar en güçlü ve en zayıf boyutu gösterir', async () => {
+    let doc;
+    withPortal(buildApp({}), ({ views, mockDocument }) => { doc = mockDocument; views.Portal.render(); });
+    await flush();
+    const body = doc.getElementById('portal-highlights-body');
+    assert.ok(!doc.getElementById('portal-highlights-empty'));
+    assert.ok(findByText(body, 'En Güçlü Alan'));
+    assert.ok(findByText(body, 'En Çok Gelişim Gereken'));
+  });
+
+  test('rapor riskler ve yol haritası bölümlerini içerir', async () => {
+    let doc;
+    withPortal(buildApp({}), ({ views, mockDocument }) => { doc = mockDocument; views.Portal.render(); });
+    await flush();
+    const body = doc.getElementById('portal-report-body');
+    assert.ok(findByText(body, 'Riskler'));
+    assert.ok(findByText(body, 'Kısa Vadeli Yol Haritası'));
+    assert.ok(findByText(body, 'Kıyaslama Yorumu'));
+  });
+
+  test('helpers: severityLabel + scoreColor', () => {
+    const H = loadHelpers();
+    assert.equal(H.severityLabel('high'), 'Yüksek');
+    assert.equal(H.scoreColor(80), 'var(--teal)');
+    assert.equal(H.scoreColor(30), '#e05252');
   });
 });

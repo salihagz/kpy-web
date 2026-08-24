@@ -249,6 +249,30 @@
 .detail-tab.active { color: var(--teal-dark); border-bottom-color: var(--teal); }
 .detail-tab:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 6px; }
 
+/* ── Portal sekmeleri (firma portalı) ── */
+.portal-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 22px;
+  overflow-x: auto;
+}
+.portal-tab {
+  padding: 12px 18px;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  white-space: nowrap;
+  font-family: var(--font-main);
+}
+.portal-tab:hover { color: var(--ink); }
+.portal-tab.active { color: var(--teal-dark); border-bottom-color: var(--teal); }
+.portal-tab:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 6px; }
+
 .detail-pane { display: none; animation: viewfade .28s ease; }
 .detail-pane.active { display: block; }
 

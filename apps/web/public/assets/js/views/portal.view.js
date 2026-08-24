@@ -1,12 +1,14 @@
 (function () {
   'use strict';
 
-  // Firma portalı görünümü (Faz D). Firma kullanıcısı YALNIZ kendi firmasının
-  // özetini + onaylı AI raporunu görür (veri izolasyonu backend'de sağlanır).
+  // Firma portalı görünümü (Faz D + zenginleştirme). Firma kullanıcısı YALNIZ kendi
+  // firmasının özetini + onaylı AI raporunu görür (veri izolasyonu backend'de sağlanır).
+  // Sekmeli, interaktif: Genel Bakış · Boyut Analizi (radar) · Uzman Raporu.
 
   var MATURITY_LABELS = { initial: 'Başlangıç', developing: 'Gelişen', managed: 'Yönetilen', optimized: 'Optimize', leading: 'Lider' };
   var A_STATUS_LABELS = { draft: 'Taslak', in_progress: 'Devam Ediyor', completed: 'Tamamlandı', approved: 'Onaylandı', archived: 'Arşivlendi' };
   var SEVERITY_CLASS = { high: 'badge-red', medium: 'badge-warning', low: 'badge-blue', info: 'badge-blue' };
+  var SEVERITY_LABEL = { high: 'Yüksek', medium: 'Orta', low: 'Düşük', info: 'Bilgi' };
   var TIMEFRAME_LABELS = { immediate: 'Acil', short: 'Kısa vade', medium: 'Orta vade', long: 'Uzun vade' };
 
   // ── Saf yardımcılar (test edilebilir) ──────────────────────────────────────
@@ -20,12 +22,84 @@
   }
   function assessmentStatusLabel(s) { return A_STATUS_LABELS[s] || s || '—'; }
   function timeframeLabel(t) { return TIMEFRAME_LABELS[t] || t || ''; }
+  function severityLabel(s) { return SEVERITY_LABEL[s] || s || ''; }
+  function scoreColor(score) {
+    var n = Number(score);
+    if (!isFinite(n)) return 'var(--teal)';
+    return n >= 60 ? 'var(--teal)' : (n >= 40 ? '#d9a520' : '#e05252');
+  }
+
+  // ── Radar grafiği (yalnız gerçek tarayıcı; mock DOM'da null döner) ──────────
+  function buildRadarChart(dims) {
+    if (!dims || !dims.length) return null;
+    if (typeof document.createElementNS !== 'function') return null;
+    var NS = 'http://www.w3.org/2000/svg';
+    var W = 340, H = 320, cx = 170, cy = 160, R = 116, N = dims.length;
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('class', 'radar-svg');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Boyut skorları radar grafiği');
+    function pt(i, r) {
+      var ang = -Math.PI / 2 + i * 2 * Math.PI / N;
+      return [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+    }
+    [0.25, 0.5, 0.75, 1].forEach(function (f) {
+      var pts = dims.map(function (_, i) { return pt(i, R * f).join(','); }).join(' ');
+      var poly = document.createElementNS(NS, 'polygon');
+      poly.setAttribute('points', pts);
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke', 'var(--border)');
+      poly.setAttribute('stroke-width', '1');
+      svg.appendChild(poly);
+    });
+    dims.forEach(function (_, i) {
+      var p = pt(i, R);
+      var ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', cx); ln.setAttribute('y1', cy);
+      ln.setAttribute('x2', p[0]); ln.setAttribute('y2', p[1]);
+      ln.setAttribute('stroke', 'var(--border)'); ln.setAttribute('stroke-width', '1');
+      svg.appendChild(ln);
+    });
+    function clamp(v) { var n = Number(v); if (!isFinite(n)) return 0; return Math.max(0, Math.min(100, n)); }
+    var dpts = dims.map(function (d, i) { return pt(i, R * clamp(d.score) / 100).join(','); }).join(' ');
+    var area = document.createElementNS(NS, 'polygon');
+    area.setAttribute('points', dpts);
+    area.setAttribute('fill', 'color-mix(in srgb, var(--teal) 24%, transparent)');
+    area.setAttribute('stroke', 'var(--teal)');
+    area.setAttribute('stroke-width', '2.5');
+    area.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(area);
+    dims.forEach(function (d, i) {
+      var p = pt(i, R * clamp(d.score) / 100);
+      var c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', '3.5');
+      c.setAttribute('fill', 'var(--teal-dark)');
+      c.setAttribute('stroke', 'var(--surface)'); c.setAttribute('stroke-width', '1.5');
+      svg.appendChild(c);
+      var lp = pt(i, R + 16);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', lp[0]); tx.setAttribute('y', lp[1]);
+      tx.setAttribute('text-anchor', 'middle');
+      tx.setAttribute('dominant-baseline', 'middle');
+      tx.setAttribute('font-size', '9');
+      tx.setAttribute('fill', 'var(--muted)');
+      tx.textContent = d.code || '';
+      svg.appendChild(tx);
+    });
+    return svg;
+  }
+
+  var TABS = [
+    { id: 'overview', label: 'Genel Bakış' },
+    { id: 'dimensions', label: 'Boyut Analizi' },
+    { id: 'report', label: 'Uzman Raporu' },
+  ];
 
   // ── Render ──────────────────────────────────────────────────────────────────
   function render() {
     window.KPYApp.views.Shell.render(function (main) {
-      var user = window.KPYApp.State.get('currentUser');
-
       var content = document.createElement('div');
       content.id = 'portal-content';
 
@@ -39,47 +113,88 @@
       header.appendChild(subtitle);
       content.appendChild(header);
 
-      if (user) {
-        var welcome = document.createElement('div');
-        welcome.className = 'card';
-        welcome.style.marginBottom = '20px';
-        var wb = document.createElement('div');
-        wb.className = 'card-body';
-        var wt = document.createElement('p');
-        wt.style.cssText = 'font-size:15px;color:var(--gray-700);margin:0;';
-        var strong = document.createElement('strong');
-        strong.id = 'portal-company-name';
-        strong.textContent = user.fullName || user.username;
-        wt.appendChild(document.createTextNode('Hoş geldiniz — '));
-        wt.appendChild(strong);
-        var sectorSpan = document.createElement('span');
-        sectorSpan.id = 'portal-company-sector';
-        sectorSpan.style.color = 'var(--gray-500)';
-        wt.appendChild(sectorSpan);
-        wb.appendChild(wt);
-        welcome.appendChild(wb);
-        content.appendChild(welcome);
-      }
+      // Firma bilgi kartı
+      var welcome = document.createElement('div');
+      welcome.className = 'card';
+      welcome.style.marginBottom = '20px';
+      var wb = document.createElement('div');
+      wb.className = 'card-body';
+      var wt = document.createElement('p');
+      wt.style.cssText = 'font-size:15px;color:var(--gray-700);margin:0;';
+      var strong = document.createElement('strong');
+      strong.id = 'portal-company-name';
+      strong.textContent = '—';
+      wt.appendChild(document.createTextNode('Hoş geldiniz — '));
+      wt.appendChild(strong);
+      var sectorSpan = document.createElement('span');
+      sectorSpan.id = 'portal-company-sector';
+      sectorSpan.style.color = 'var(--gray-500)';
+      wt.appendChild(sectorSpan);
+      wb.appendChild(wt);
+      welcome.appendChild(wb);
+      content.appendChild(welcome);
 
-      // KPI kartları
+      // Sekme çubuğu
+      var tabBar = document.createElement('div');
+      tabBar.className = 'portal-tabs';
+      tabBar.id = 'portal-tabs';
+      TABS.forEach(function (t) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'portal-tab';
+        btn.id = 'portal-tab-' + t.id;
+        btn.setAttribute('data-tab', t.id);
+        btn.textContent = t.label;
+        btn.addEventListener('click', function () { activateTab(t.id); });
+        tabBar.appendChild(btn);
+      });
+      content.appendChild(tabBar);
+
+      // Panel: Genel Bakış
+      var pOverview = panel('overview');
       var kpiGrid = document.createElement('div');
       kpiGrid.className = 'grid-auto';
-      kpiGrid.style.marginBottom = '24px';
+      kpiGrid.style.marginBottom = '20px';
       kpiGrid.appendChild(buildStatCard('portal-kpi-score', 'Genel Skor', 'teal', '0–100'));
       kpiGrid.appendChild(buildStatCard('portal-kpi-maturity', 'Olgunluk Seviyesi', 'navy', 'Değerlendirme sonucu'));
       kpiGrid.appendChild(buildStatCard('portal-kpi-status', 'Değerlendirme Durumu', 'navy', 'Son değerlendirme'));
-      content.appendChild(kpiGrid);
+      pOverview.appendChild(kpiGrid);
+      pOverview.appendChild(buildCard('portal-gauge', 'Olgunluk Göstergesi', 'portal-gauge-body'));
+      pOverview.appendChild(buildCard('portal-highlights', 'Öne Çıkanlar', 'portal-highlights-body'));
+      content.appendChild(pOverview);
 
-      // Boyut skorları
-      content.appendChild(buildCard('portal-dimensions', 'Boyut Skorları', 'portal-dimensions-body'));
+      // Panel: Boyut Analizi
+      var pDims = panel('dimensions');
+      pDims.appendChild(buildCard('portal-dimensions', 'Boyut Skorları', 'portal-dimensions-body'));
+      content.appendChild(pDims);
 
-      // AI rapor
-      content.appendChild(buildCard('portal-report', 'Uzman Değerlendirme Raporu', 'portal-report-body'));
+      // Panel: Uzman Raporu
+      var pReport = panel('report');
+      pReport.appendChild(buildCard('portal-report', 'Uzman Değerlendirme Raporu', 'portal-report-body'));
+      content.appendChild(pReport);
 
       var footer = main.querySelector('.app-footer');
       main.insertBefore(content, footer);
 
+      activateTab('overview');
       loadData();
+    });
+  }
+
+  function panel(id) {
+    var p = document.createElement('div');
+    p.className = 'portal-tab-panel';
+    p.id = 'portal-panel-' + id;
+    return p;
+  }
+
+  function activateTab(id) {
+    TABS.forEach(function (t) {
+      var btn = document.getElementById('portal-tab-' + t.id);
+      var pnl = document.getElementById('portal-panel-' + t.id);
+      var active = t.id === id;
+      if (btn) btn.className = 'portal-tab' + (active ? ' active' : '');
+      if (pnl) pnl.style.display = active ? 'block' : 'none';
     });
   }
 
@@ -89,36 +204,129 @@
         setText('portal-kpi-score', 'N/A');
         setText('portal-kpi-maturity', 'N/A');
         setText('portal-kpi-status', 'N/A');
+        renderListError('portal-gauge-body', (res && res.error) || 'Veriler yüklenemedi.');
+        renderListError('portal-highlights-body', (res && res.error) || 'Veriler yüklenemedi.');
         renderListError('portal-dimensions-body', (res && res.error) || 'Veriler yüklenemedi.');
         renderListError('portal-report-body', (res && res.error) || 'Rapor yüklenemedi.');
         return;
       }
 
-      // Firma bilgisi
       if (res.company) {
         setText('portal-company-name', res.company.name || res.company.code || '—');
         var sec = document.getElementById('portal-company-sector');
         if (sec && res.company.sector) sec.textContent = ' · ' + res.company.sector;
       }
 
-      // KPI
       var summary = res.summary;
       setText('portal-kpi-score', summary ? fmtScore(summary.overallScore) : '—');
       setText('portal-kpi-maturity', summary ? maturityLabel(summary.maturityLevel) : 'Henüz belirlenmedi');
       setText('portal-kpi-status', res.assessment ? assessmentStatusLabel(res.assessment.status) : 'Değerlendirme yok');
 
+      renderGauge(summary);
+      renderHighlights(res.report, res.dimensions || []);
       renderDimensions(res.dimensions || []);
       renderReport(res.report);
     }).catch(function () {
       setText('portal-kpi-score', 'N/A');
       setText('portal-kpi-maturity', 'N/A');
       setText('portal-kpi-status', 'N/A');
+      renderListError('portal-gauge-body', 'Sunucuya ulaşılamadı.');
+      renderListError('portal-highlights-body', 'Sunucuya ulaşılamadı.');
       renderListError('portal-dimensions-body', 'Sunucuya ulaşılamadı.');
       renderListError('portal-report-body', 'Sunucuya ulaşılamadı.');
     });
   }
 
-  // ── Boyut skorları (çubuklar) ──────────────────────────────────────────────
+  // ── Olgunluk göstergesi (skor barı + seviye bantları) ──────────────────────
+  function renderGauge(summary) {
+    var body = document.getElementById('portal-gauge-body');
+    if (!body) return;
+    body.innerHTML = '';
+    body.setAttribute('aria-busy', 'false');
+    if (!summary || summary.overallScore === null || summary.overallScore === undefined) {
+      appendEmpty(body, 'portal-gauge-empty', 'Henüz hesaplanmış genel skor yok.');
+      return;
+    }
+    var score = Math.max(0, Math.min(100, Number(summary.overallScore)));
+    var wrap = document.createElement('div');
+    wrap.id = 'portal-gauge-bar';
+
+    var scoreLine = document.createElement('div');
+    scoreLine.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;';
+    var big = document.createElement('span');
+    big.style.cssText = 'font-size:32px;font-weight:800;color:' + scoreColor(score) + ';';
+    big.textContent = fmtScore(score);
+    var lvl = document.createElement('span');
+    lvl.className = 'badge badge-navy';
+    lvl.textContent = maturityLabel(summary.maturityLevel);
+    scoreLine.appendChild(big);
+    scoreLine.appendChild(lvl);
+    wrap.appendChild(scoreLine);
+
+    var track = document.createElement('div');
+    track.className = 'maturity-track';
+    track.style.height = '18px';
+    var fill = document.createElement('div');
+    fill.className = 'maturity-fill';
+    fill.style.width = score + '%';
+    fill.style.background = scoreColor(score);
+    track.appendChild(fill);
+    wrap.appendChild(track);
+
+    // Seviye bantları etiketleri
+    var bands = document.createElement('div');
+    bands.style.cssText = 'display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px;';
+    ['Başlangıç', 'Gelişen', 'Yönetilen', 'Optimize', 'Lider'].forEach(function (b) {
+      var s = document.createElement('span');
+      s.textContent = b;
+      bands.appendChild(s);
+    });
+    wrap.appendChild(bands);
+    body.appendChild(wrap);
+  }
+
+  // ── Öne çıkanlar (en güçlü + en zayıf boyut) ────────────────────────────────
+  function renderHighlights(report, dims) {
+    var body = document.getElementById('portal-highlights-body');
+    if (!body) return;
+    body.innerHTML = '';
+    body.setAttribute('aria-busy', 'false');
+
+    var scored = (dims || []).filter(function (d) { return d.score !== null && d.score !== undefined; });
+    if (!scored.length) {
+      appendEmpty(body, 'portal-highlights-empty', 'Öne çıkan bulgular için henüz yeterli veri yok.');
+      return;
+    }
+    var sorted = scored.slice().sort(function (a, b) { return Number(b.score) - Number(a.score); });
+    var best = sorted[0];
+    var worst = sorted[sorted.length - 1];
+
+    var grid = document.createElement('div');
+    grid.className = 'grid-2';
+    grid.appendChild(highlightCard('En Güçlü Alan', best.name || best.code, fmtScore(best.score), 'badge-green'));
+    grid.appendChild(highlightCard('En Çok Gelişim Gereken', worst.name || worst.code, fmtScore(worst.score), 'badge-warning'));
+    body.appendChild(grid);
+  }
+
+  function highlightCard(label, name, score, badgeClass) {
+    var card = document.createElement('div');
+    card.style.cssText = 'border:1px solid var(--border);border-radius:var(--border-radius);padding:14px;background:var(--surface-2);';
+    var l = document.createElement('div');
+    l.style.cssText = 'font-size:12px;color:var(--muted);margin-bottom:6px;';
+    l.textContent = label;
+    card.appendChild(l);
+    var n = document.createElement('div');
+    n.style.cssText = 'font-size:15px;font-weight:700;color:var(--gray-800);margin-bottom:8px;';
+    n.textContent = name;
+    card.appendChild(n);
+    var b = document.createElement('span');
+    b.className = 'badge ' + badgeClass;
+    b.textContent = score;
+    card.appendChild(b);
+    return card;
+  }
+
+  // ── Boyut skorları (radar + çubuklar) ──────────────────────────────────────
   function renderDimensions(dims) {
     var body = document.getElementById('portal-dimensions-body');
     if (!body) return;
@@ -128,9 +336,25 @@
       appendEmpty(body, 'portal-dimensions-empty', 'Henüz hesaplanmış boyut skoru yok.');
       return;
     }
-    var wrap = document.createElement('div');
-    wrap.className = 'maturity-bars';
-    wrap.id = 'portal-dimensions-bars';
+
+    // Radar (varsa) + çubuklar yan yana.
+    var layout = document.createElement('div');
+    layout.className = 'grid-2';
+    layout.style.alignItems = 'start';
+
+    var radar = buildRadarChart(dims);
+    if (radar) {
+      var radarWrap = document.createElement('div');
+      radarWrap.id = 'portal-dimensions-radar';
+      radarWrap.style.cssText = 'display:flex;justify-content:center;';
+      radarWrap.appendChild(radar);
+      layout.appendChild(radarWrap);
+    }
+
+    var barsWrap = document.createElement('div');
+    var bars = document.createElement('div');
+    bars.className = 'maturity-bars';
+    bars.id = 'portal-dimensions-bars';
     dims.forEach(function (d) {
       var score = (d.score === null || d.score === undefined) ? 0 : Number(d.score);
       var row = document.createElement('div');
@@ -145,16 +369,19 @@
       var fill = document.createElement('div');
       fill.className = 'maturity-fill';
       fill.style.width = Math.max(0, Math.min(100, score)) + '%';
-      fill.style.background = score >= 60 ? 'var(--teal)' : (score >= 40 ? '#d9a520' : '#e05252');
+      fill.style.background = scoreColor(score);
       track.appendChild(fill);
       row.appendChild(track);
       var cnt = document.createElement('span');
       cnt.className = 'maturity-count';
       cnt.textContent = fmtScore(d.score);
       row.appendChild(cnt);
-      wrap.appendChild(row);
+      bars.appendChild(row);
     });
-    body.appendChild(wrap);
+    barsWrap.appendChild(bars);
+    layout.appendChild(barsWrap);
+
+    body.appendChild(layout);
   }
 
   // ── AI rapor (yalnız onaylı) ────────────────────────────────────────────────
@@ -191,7 +418,20 @@
     appendItemList(body, 'Gelişim Alanları', o.developmentAreas, function (d) {
       return { title: d.title, meta: fmtScore(d.score), detail: d.evidence, badge: 'badge-warning' };
     });
+    appendItemList(body, 'Riskler', o.risks, function (r) {
+      return { title: r.title, meta: severityLabel(r.severity), detail: r.evidence, badge: SEVERITY_CLASS[r.severity] || 'badge-blue' };
+    });
     appendActionList(body, 'Öncelikli Aksiyonlar', o.priorityActions);
+    appendRoadmap(body, 'Kısa Vadeli Yol Haritası', o.shortTermRoadmap);
+    appendRoadmap(body, 'Orta Vadeli Yol Haritası', o.mediumTermRoadmap);
+
+    if (o.comparisonCommentary) {
+      body.appendChild(section('Kıyaslama Yorumu'));
+      var cc = document.createElement('p');
+      cc.className = 'portal-prose';
+      cc.textContent = o.comparisonCommentary;
+      body.appendChild(cc);
+    }
 
     if (o.confidenceLevel || o.disclaimer) {
       var note = document.createElement('p');
@@ -265,6 +505,20 @@
       ul.appendChild(li);
     });
     body.appendChild(ul);
+  }
+
+  function appendRoadmap(body, title, steps) {
+    if (!Array.isArray(steps) || !steps.length) return;
+    body.appendChild(section(title));
+    var ol = document.createElement('ol');
+    ol.className = 'portal-roadmap';
+    ol.style.cssText = 'margin:0;padding-left:20px;color:var(--gray-700);font-size:14px;line-height:1.7;';
+    steps.slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (s) {
+      var li = document.createElement('li');
+      li.textContent = s.action || s.title || '';
+      ol.appendChild(li);
+    });
+    body.appendChild(ol);
   }
 
   // ── Yapı yardımcıları ────────────────────────────────────────────────────────
@@ -353,5 +607,7 @@
     fmtScore: fmtScore,
     assessmentStatusLabel: assessmentStatusLabel,
     timeframeLabel: timeframeLabel,
+    severityLabel: severityLabel,
+    scoreColor: scoreColor,
   };
 })();
