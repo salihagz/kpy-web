@@ -23,14 +23,17 @@
  * Hata: throw eden domain kodu (ham sağlayıcı mesajı/stack/apiKey SIZMAZ).
  */
 
-const WEB_SEARCH_TOOL_TYPE = 'web_search_20260209';
+// NOT: 'web_search_20260209' (dynamic filtering) sonnet-5'te arka planda kod çalıştırıp
+// tek aramada 6+ dakika sürebiliyor (inline rapor için kabul edilemez). Hafif/temel
+// varyant 'web_search_20250305' düz arama sonucu döndürür (~30 sn, gerçek kaynaklar).
+const WEB_SEARCH_TOOL_TYPE = 'web_search_20250305';
 const WEB_SEARCH_TOOL_NAME = 'web_search';
 
 const DEFAULTS = Object.freeze({
   provider: 'mock',
-  timeoutMs: 30000,
-  maxUses: 5,
-  maxOutputTokens: 2000,
+  timeoutMs: 120000,     // temel web_search ~30 sn sürer; bol pay bırakılır
+  maxUses: 4,
+  maxOutputTokens: 3000, // sektör özeti + kaynak atıfları için yeterli
   maxIterations: 5,      // pause_turn resume üst sınırı (sonsuz döngü koruması)
   summaryMaxLen: 4000,
   maxSources: 12,
