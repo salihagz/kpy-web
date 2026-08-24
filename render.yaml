@@ -18,10 +18,22 @@ services:
       # Oturumlar production'da otomatik olarak Postgres'te saklanır (yeniden başlatmaya dayanıklı).
       - key: SESSION_STORE
         value: postgres
-      # Hand-off demosu: gerçek Anthropic anahtarı GEREKMEZ; maliyet/suistimal riski yok.
-      # (Canlı AI istersen AI_PROVIDER=anthropic + AI_API_KEY'i Render panelinden GİZLİ olarak ekle.)
+      # Canlı AI (gerçek Claude + web araması). AI_API_KEY panelde GİZLİ olarak ayarlanır
+      # (sync:false → git'e girmez). NOT: giriş yapan herkes ücretli çağrı tetikleyebilir;
+      # Anthropic konsolunda anahtara harcama limiti koyman ÖNERİLİR.
       - key: AI_PROVIDER
-        value: mock
+        value: anthropic
+      - key: AI_MODEL
+        value: claude-sonnet-5
+      - key: AI_REPORT_TIMEOUT_MS
+        value: "240000"
+      - key: AI_REPORT_MAX_OUTPUT_TOKENS
+        value: "16000"
+      - key: AI_SECTOR_RESEARCH
+        value: "true"
+      # Gerçek Anthropic anahtarı — Render panelinden GİZLİ olarak girilir (koda/git'e ASLA girmez).
+      - key: AI_API_KEY
+        sync: false
       # 32+ karakter güçlü secret'ı Render üretir.
       - key: SESSION_SECRET
         generateValue: true
