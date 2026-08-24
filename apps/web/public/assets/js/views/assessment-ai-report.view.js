@@ -755,6 +755,8 @@
     content.appendChild(sectionRisks(output));
     content.appendChild(sectionActions(output));
     content.appendChild(sectionComparison(output));
+    var secSector = sectionSector(output);
+    if (secSector) content.appendChild(secSector);
     content.appendChild(sectionRoadmap('ai-report-short-roadmap', 'Kısa Vadeli Yol Haritası', output.shortTermRoadmap));
     content.appendChild(sectionRoadmap('ai-report-medium-roadmap', 'Orta Vadeli Yol Haritası', output.mediumTermRoadmap));
     content.appendChild(sectionWarnings(output));
@@ -945,6 +947,42 @@
   function sectionComparison(o) {
     var sec = sectionShell('ai-report-comparison', 'Kıyaslama Yorumu');
     sec.appendChild(el('p', { className: 'ai-report-longtext', css: 'font-size:14px;color:var(--gray-700);margin:0;', text: o.comparisonCommentary || '—' }));
+    return sec;
+  }
+
+  // Sektör Araştırması (grounded web kaynağı) — yalnız varsa; sade callout + tıklanabilir kaynaklar.
+  function sectionSector(o) {
+    var sr = o && o.sectorResearch;
+    if (!sr || sr.grounded !== true) return null;
+    var F = window.KPYApp.SectorFormat;
+    var lines = F ? F.summaryLines(sr.summary) : [];
+    var sources = (Array.isArray(sr.sources) ? sr.sources : []).filter(function (s) { return s && s.url; });
+    if (!lines.length && !sources.length) return null;
+
+    var sec = sectionShell('ai-report-sector', 'Sektör Araştırması' + (sr.sector ? ' — ' + sr.sector : ''));
+    sec.appendChild(el('p', { css: 'font-size:12px;color:var(--muted);margin:0 0 12px;', text: 'Web kaynaklarından derlenen güncel sektör bağlamı. Firma skorlarıyla doğrudan kıyaslanmaz; genel değerlendirme içindir.' }));
+    if (lines.length) {
+      var box = el('div', { className: 'sector-callout' });
+      lines.forEach(function (ln) {
+        box.appendChild(el(ln.heading ? 'div' : 'p', { className: ln.heading ? 'sector-callout-h' : 'sector-callout-p', text: ln.text }));
+      });
+      sec.appendChild(box);
+    }
+    if (sources.length) {
+      sec.appendChild(el('div', { className: 'sector-sources-h', text: 'Kaynaklar (' + sources.length + ')' }));
+      var ul = el('ul', { className: 'sector-sources' });
+      sources.forEach(function (s) {
+        var li = el('li');
+        var a = el('a', { text: s.title || (F ? F.domain(s.url) : s.url) });
+        a.setAttribute('href', s.url);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+        li.appendChild(a);
+        if (F && F.domain(s.url)) li.appendChild(el('span', { className: 'sector-source-domain', text: ' · ' + F.domain(s.url) }));
+        ul.appendChild(li);
+      });
+      sec.appendChild(ul);
+    }
     return sec;
   }
 

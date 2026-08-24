@@ -127,6 +127,22 @@
 .panel-item-title { font-size: var(--font-size-sm); font-weight: 600; color: var(--gray-800); }
 .panel-item-meta { font-size: var(--font-size-xs); color: var(--muted); margin-top: 2px; }
 
+/* ── Sektör Araştırması bölümü (sade callout + kaynaklar) ── */
+.sector-callout {
+  border: 1px solid var(--border); border-left: 3px solid var(--teal);
+  background: var(--surface-2); border-radius: var(--border-radius);
+  padding: 12px 14px; margin: 0 0 14px;
+}
+.sector-callout-h { font-size: 13px; font-weight: 700; color: var(--gray-800); margin: 10px 0 4px; }
+.sector-callout-h:first-child { margin-top: 0; }
+.sector-callout-p { font-size: 13px; line-height: 1.6; color: var(--gray-700); margin: 0 0 6px; }
+.sector-sources-h { font-size: 13px; font-weight: 600; color: var(--gray-700); margin: 4px 0 6px; }
+.sector-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.sector-sources li { font-size: 13px; line-height: 1.5; }
+.sector-sources a { color: var(--teal-dark); text-decoration: none; }
+.sector-sources a:hover { text-decoration: underline; }
+.sector-source-domain { color: var(--muted); font-size: 12px; }
+
 /* Deactivated / archived table rows are visually muted */
 .data-table tbody tr.row-inactive { opacity: .6; }
 .data-table tbody tr.row-inactive code,

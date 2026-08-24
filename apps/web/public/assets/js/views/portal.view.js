@@ -561,41 +561,56 @@
     body.appendChild(ul);
   }
 
+  function sectorSummaryLines(s) { var F = window.KPYApp.SectorFormat; return F ? F.summaryLines(s) : []; }
+  function sourceDomain(u) { var F = window.KPYApp.SectorFormat; return F ? F.domain(u) : ''; }
+
   // Sektör Araştırması — grounded web kaynağı + TIKLANABİLİR linkler (yalnız http(s)).
+  // Ham web metnindeki markdown işaretleri (#, **, -) temizlenip sade gösterilir.
   function appendSectorResearch(body, sr) {
     if (!sr || sr.grounded !== true) return;
-    var hasContent = (sr.summary && sr.summary.trim()) || (Array.isArray(sr.sources) && sr.sources.length);
-    if (!hasContent) return;
+    var lines = sectorSummaryLines(sr.summary);
+    var sources = (Array.isArray(sr.sources) ? sr.sources : []).filter(function (s) { return s && s.url; });
+    if (!lines.length && !sources.length) return;
+
     body.appendChild(section('Sektör Araştırması' + (sr.sector ? ' — ' + sr.sector : '')));
-    var note = document.createElement('p');
-    note.className = 'panel-item-meta';
-    note.style.cssText = 'margin:0 0 8px;';
-    note.textContent = 'Güncel web kaynaklarından derlenen sektör bağlamı.';
-    body.appendChild(note);
-    if (sr.summary && sr.summary.trim()) {
-      var p = document.createElement('p');
-      p.className = 'portal-prose';
-      p.textContent = sr.summary;
-      body.appendChild(p);
+
+    var intro = document.createElement('p');
+    intro.className = 'panel-item-meta';
+    intro.style.cssText = 'margin:0 0 12px;';
+    intro.textContent = 'Web kaynaklarından derlenen güncel sektör bağlamı. Firmanızın skorlarıyla doğrudan kıyaslanmaz; genel değerlendirme içindir.';
+    body.appendChild(intro);
+
+    if (lines.length) {
+      var box = document.createElement('div');
+      box.className = 'sector-callout';
+      lines.forEach(function (ln) {
+        var elp = document.createElement(ln.heading ? 'div' : 'p');
+        elp.className = ln.heading ? 'sector-callout-h' : 'sector-callout-p';
+        elp.textContent = ln.text;
+        box.appendChild(elp);
+      });
+      body.appendChild(box);
     }
-    if (Array.isArray(sr.sources) && sr.sources.length) {
+
+    if (sources.length) {
       var h = document.createElement('div');
-      h.style.cssText = 'font-size:13px;font-weight:600;color:var(--gray-700);margin:12px 0 6px;';
-      h.textContent = 'Kaynaklar';
+      h.className = 'sector-sources-h';
+      h.textContent = 'Kaynaklar (' + sources.length + ')';
       body.appendChild(h);
       var ul = document.createElement('ul');
-      ul.className = 'portal-sources';
-      ul.style.cssText = 'margin:0;padding-left:18px;font-size:13px;line-height:1.7;';
-      sr.sources.forEach(function (s) {
-        if (!s || !s.url) return;
+      ul.className = 'sector-sources';
+      sources.forEach(function (s) {
         var li = document.createElement('li');
         var a = document.createElement('a');
         a.setAttribute('href', s.url);
         a.setAttribute('target', '_blank');
         a.setAttribute('rel', 'noopener noreferrer');
-        a.style.color = 'var(--teal-dark)';
-        a.textContent = s.title || s.url;
+        a.textContent = s.title || sourceDomain(s.url);
+        var dom = document.createElement('span');
+        dom.className = 'sector-source-domain';
+        dom.textContent = ' · ' + sourceDomain(s.url);
         li.appendChild(a);
+        li.appendChild(dom);
         ul.appendChild(li);
       });
       body.appendChild(ul);

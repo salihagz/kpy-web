@@ -215,21 +215,34 @@
 
   function sectorSection(doc, sr) {
     if (!sr || sr.grounded !== true) return;
-    var hasContent = (sr.summary && sr.summary.trim()) || (Array.isArray(sr.sources) && sr.sources.length);
-    if (!hasContent) return;
+    var F = window.KPYApp.SectorFormat;
+    var lines = F ? F.summaryLines(sr.summary) : [];
+    var sources = (Array.isArray(sr.sources) ? sr.sources : []).filter(function (s) { return s && s.url; });
+    if (!lines.length && !sources.length) return;
+
     var wrap = el('div');
-    if (sr.summary && sr.summary.trim()) wrap.appendChild(para(sr.summary));
-    if (Array.isArray(sr.sources) && sr.sources.length) {
-      wrap.appendChild(el('div', { css: 'font-size:12px;font-weight:700;color:#111;margin:10px 0 4px;', text: 'Kaynaklar' }));
+    wrap.appendChild(el('p', { css: 'font-size:11px;color:#555;margin:0 0 8px;', text: 'Web kaynaklarından derlenen sektör bağlamı — firmanın skorlarıyla doğrudan kıyaslanmaz.' }));
+    if (lines.length) {
+      var box = el('div', { css: 'border:1px solid #ccc;border-left:3px solid #00a19a;padding:8px 10px;margin:0 0 10px;' });
+      lines.forEach(function (ln) {
+        box.appendChild(el(ln.heading ? 'div' : 'p', {
+          css: ln.heading ? 'font-size:12px;font-weight:700;color:#111;margin:6px 0 2px;' : 'font-size:12px;line-height:1.5;color:#333;margin:0 0 4px;',
+          text: ln.text,
+        }));
+      });
+      wrap.appendChild(box);
+    }
+    if (sources.length) {
+      wrap.appendChild(el('div', { css: 'font-size:12px;font-weight:700;color:#111;margin:8px 0 4px;', text: 'Kaynaklar (' + sources.length + ')' }));
       var ul = el('ul', { css: 'margin:0;padding-left:18px;font-size:12px;line-height:1.6;' });
-      sr.sources.forEach(function (s) {
-        if (!s || !s.url) return;
+      sources.forEach(function (s) {
         var li = el('li');
-        var a = el('a', { text: s.title || s.url });
+        var a = el('a', { text: s.title || (F ? F.domain(s.url) : s.url) });
         a.setAttribute('href', s.url);
         a.setAttribute('target', '_blank');
         a.setAttribute('rel', 'noopener noreferrer');
         li.appendChild(a);
+        if (F && F.domain(s.url)) li.appendChild(el('span', { css: 'color:#777;', text: ' · ' + F.domain(s.url) }));
         ul.appendChild(li);
       });
       wrap.appendChild(ul);
