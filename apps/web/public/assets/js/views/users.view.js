@@ -5,12 +5,14 @@
     { value: 'viewer', label: 'Görüntüleyici' },
     { value: 'field_expert', label: 'Saha Uzmanı' },
     { value: 'admin', label: 'Yönetici' },
+    { value: 'company_user', label: 'Firma Kullanıcısı' },
   ];
 
   var ROLE_BADGE_CLASS = {
     admin: 'badge-navy',
     field_expert: 'badge-teal',
     viewer: 'badge-gray',
+    company_user: 'badge-blue',
   };
 
   var state = {
@@ -316,7 +318,9 @@
     sel.className = 'form-select';
     sel.id = 'role-modal-select';
     sel.setAttribute('aria-label', 'Kullanıcı rolü');
-    ROLE_OPTIONS.forEach(function (opt) {
+    // Firma kullanıcısı rolü, firma bağıyla bütünleşik olduğundan rol-değiştirme akışıyla
+    // atanamaz/kaldırılamaz (backend engeller); bu nedenle seçenek olarak sunulmaz.
+    ROLE_OPTIONS.filter(function (opt) { return opt.value !== 'company_user'; }).forEach(function (opt) {
       var o = document.createElement('option');
       o.value = opt.value;
       o.textContent = opt.label;
@@ -516,6 +520,52 @@
     roleGroup.appendChild(roleSel);
     modal.appendChild(roleGroup);
 
+    // Firma seçici — yalnız rol "Firma Kullanıcısı" iken görünür (izolasyon için zorunlu).
+    var companyGroup = document.createElement('div');
+    companyGroup.id = 'create-user-company-group';
+    companyGroup.style.cssText = 'margin-bottom:16px;display:none;';
+    var companyLbl = document.createElement('label');
+    companyLbl.textContent = 'Firma *';
+    companyLbl.setAttribute('for', 'create-user-company');
+    companyLbl.style.cssText = 'display:block;font-size:13px;font-weight:600;color:var(--gray-700);margin-bottom:6px;';
+    companyGroup.appendChild(companyLbl);
+    var companySel = document.createElement('select');
+    companySel.className = 'form-select';
+    companySel.id = 'create-user-company';
+    var loadingOpt = document.createElement('option');
+    loadingOpt.value = '';
+    loadingOpt.textContent = 'Firmalar yükleniyor…';
+    companySel.appendChild(loadingOpt);
+    companyGroup.appendChild(companySel);
+    modal.appendChild(companyGroup);
+
+    // Rol değişince firma seçiciyi göster/gizle.
+    roleSel.addEventListener('change', function () {
+      companyGroup.style.display = roleSel.value === 'company_user' ? 'block' : 'none';
+    });
+
+    // Firmaları yükle (yalnız arşivlenmemiş).
+    window.KPYApp.CompaniesRepository.list({ limit: 500 }).then(function (res) {
+      var items = (res && res.ok && (res.items || res.companies)) || [];
+      companySel.innerHTML = '';
+      var placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = items.length ? 'Firma seçiniz…' : 'Uygun firma yok';
+      companySel.appendChild(placeholder);
+      items.filter(function (c) { return !c.isArchived; }).forEach(function (c) {
+        var o = document.createElement('option');
+        o.value = c.id;
+        o.textContent = c.companyName || c.companyCode || c.id;
+        companySel.appendChild(o);
+      });
+    }).catch(function () {
+      companySel.innerHTML = '';
+      var o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'Firmalar yüklenemedi';
+      companySel.appendChild(o);
+    });
+
     var errEl = document.createElement('div');
     errEl.id = 'create-user-error';
     errEl.className = 'alert alert-danger hidden';
@@ -561,14 +611,27 @@
         return;
       }
 
-      saveBtn.disabled = true;
-      window.KPYApp.UsersRepository.create({
+      var payload = {
         username: un,
         fullName: fn,
         password: pw,
         passwordConfirmation: pc,
         role: rl,
-      }).then(function (res) {
+      };
+
+      if (rl === 'company_user') {
+        var companyEl = document.getElementById('create-user-company');
+        var companyId = companyEl ? companyEl.value : '';
+        if (!companyId) {
+          errEl.textContent = 'Firma kullanıcısı için bir firma seçilmelidir.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        payload.companyId = companyId;
+      }
+
+      saveBtn.disabled = true;
+      window.KPYApp.UsersRepository.create(payload).then(function (res) {
         if (res && res.ok) {
           closeOverlay(overlay);
           loadUsers(content);

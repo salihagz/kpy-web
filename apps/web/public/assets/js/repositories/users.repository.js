@@ -21,13 +21,16 @@
     },
 
     create: function (input) {
-      return api().post('/users', {
+      var body = {
         username: input.username,
         fullName: input.fullName,
         password: input.password,
         passwordConfirmation: input.passwordConfirmation,
         role: input.role,
-      });
+      };
+      // Firma kullanıcısı için firma bağı (yalnız company_user'da anlamlı).
+      if (input.companyId) body.companyId = input.companyId;
+      return api().post('/users', body);
     },
 
     updateRole: function (id, role) {
